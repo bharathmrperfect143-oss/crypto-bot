@@ -484,14 +484,14 @@
     ],
     "anchor": 4.289350882373817,
     "direction": 1,
-    "last_ms": 1796273760000,
+    "last_ms": 1796274180000,
     "position": 0,
     "best": 0.0,
     "trades": 0,
-    "hour_bucket": 498964,
-    "hour_close": 70.68,
-    "last_eval_ms": 1796270584622,
-    "last_eval_hour": 71.29
+    "hour_bucket": 498965,
+    "hour_close": 70.47,
+    "last_eval_ms": 1796274186247,
+    "last_eval_hour": 70.62
   },
   "A:XRPUSDT": {
     "bricks": [
@@ -978,14 +978,14 @@
     ],
     "anchor": -0.07992579283926354,
     "direction": -1,
-    "last_ms": 1796273760000,
+    "last_ms": 1796274180000,
     "position": 0,
     "best": 0.0,
     "trades": 2,
-    "hour_bucket": 498964,
-    "hour_close": 0.9233,
-    "last_eval_ms": 1796270585326,
-    "last_eval_hour": 0.9309
+    "hour_bucket": 498965,
+    "hour_close": 0.9214,
+    "last_eval_ms": 1796274186689,
+    "last_eval_hour": 0.9234
   },
   "B:SOLUSDT": {
     "f_bricks": [
@@ -1166,20 +1166,19 @@
     "f_direction": -1,
     "s_anchor": 4.206018459261105,
     "s_direction": -1,
-    "last_ms": 1796273760000,
+    "last_ms": 1796274180000,
     "position": 0,
     "best": 0.0,
     "trades": 3,
     "prev_agree": 0,
-    "hour_bucket": 498964,
-    "hour_close": 70.68,
-    "last_eval_ms": 1796270586037,
-    "last_eval_hour": 71.29,
+    "hour_bucket": 498965,
+    "hour_close": 70.47,
+    "last_eval_ms": 1796274187146,
+    "last_eval_hour": 70.62,
     "pending": 0
   },
   "B:XRPUSDT": {
     "f_bricks": [
-      1.400241419192423,
       1.3458683383241283,
       1.3194787630628708,
       1.293606630453795,
@@ -1263,7 +1262,8 @@
       0.9803921568627442,
       0.9423223345470436,
       0.9238454260265133,
-      0.9611687812379845
+      0.9611687812379845,
+      0.9238454260265133
     ],
     "s_bricks": [
       2.119276432217317,
@@ -1352,19 +1352,19 @@
       1.0000000000000007,
       0.9276437847866424
     ],
-    "f_anchor": -0.03960525459236034,
-    "f_direction": 1,
+    "f_anchor": -0.07921050918471977,
+    "f_direction": -1,
     "s_anchor": -0.0751074724868048,
     "s_direction": -1,
-    "last_ms": 1796273760000,
+    "last_ms": 1796274180000,
     "position": 0,
     "best": 0.0,
     "trades": 3,
     "prev_agree": 0,
-    "hour_bucket": 498964,
-    "hour_close": 0.9233,
-    "last_eval_ms": 1796270586679,
-    "last_eval_hour": 0.9309,
+    "hour_bucket": 498965,
+    "hour_close": 0.9214,
+    "last_eval_ms": 1796274187614,
+    "last_eval_hour": 0.9234,
     "pending": 0
   },
   "C:SOLUSDT": {
@@ -1546,15 +1546,14 @@
     "f_direction": -1,
     "s_anchor": 4.206018459261105,
     "s_direction": -1,
-    "last_ms": 1796273760000,
+    "last_ms": 1796274180000,
     "position": 0,
     "best": 0.0,
     "trades": 3,
     "prev_agree": 0,
-    "hour_bucket": 498964,
-    "hour_close": 70.68,
+    "hour_bucket": 498965,
+    "hour_close": 70.47,
     "price_history": [
-      92.27,
       91.72,
       91.53,
       92.11,
@@ -2273,15 +2272,15 @@
       70.97,
       71.34,
       71.02,
-      71.29
+      71.29,
+      70.62
     ],
-    "last_eval_ms": 1796270587317,
-    "last_eval_hour": 71.29,
+    "last_eval_ms": 1796274188075,
+    "last_eval_hour": 70.62,
     "pending": 0
   },
   "C:XRPUSDT": {
     "f_bricks": [
-      1.400241419192423,
       1.3458683383241283,
       1.3194787630628708,
       1.293606630453795,
@@ -2365,7 +2364,8 @@
       0.9803921568627442,
       0.9423223345470436,
       0.9238454260265133,
-      0.9611687812379845
+      0.9611687812379845,
+      0.9238454260265133
     ],
     "s_bricks": [
       2.119276432217317,
@@ -2454,19 +2454,18 @@
       1.0000000000000007,
       0.9276437847866424
     ],
-    "f_anchor": -0.03960525459236034,
-    "f_direction": 1,
+    "f_anchor": -0.07921050918471977,
+    "f_direction": -1,
     "s_anchor": -0.0751074724868048,
     "s_direction": -1,
-    "last_ms": 1796273760000,
+    "last_ms": 1796274180000,
     "position": 0,
     "best": 0.0,
     "trades": 1,
     "prev_agree": 0,
-    "hour_bucket": 498964,
-    "hour_close": 0.9233,
+    "hour_bucket": 498965,
+    "hour_close": 0.9215,
     "price_history": [
-      1.254,
       1.2508,
       1.2493,
       1.2537,
@@ -3185,15 +3184,15 @@
       0.9306,
       0.9335,
       0.9289,
-      0.9309
+      0.9309,
+      0.9234
     ],
-    "last_eval_ms": 1796270587959,
-    "last_eval_hour": 0.9309,
+    "last_eval_ms": 1796274188529,
+    "last_eval_hour": 0.9234,
     "pending": 0
   },
   "D:SOLUSDT": {
     "bricks": [
-      68.28346622587686,
       67.67258398310165,
       68.89986291915145,
       69.31388219543264,
@@ -3322,24 +3321,24 @@
       71.63586133347897,
       71.42159654384744,
       70.5709269628608,
-      71.20797262596956
+      71.20797262596956,
+      70.78263974374936
     ],
-    "anchor": 4.2656047872330305,
-    "direction": 1,
-    "last_ms": 1796273760000,
+    "anchor": 4.259613769273433,
+    "direction": -1,
+    "last_ms": 1796274180000,
     "position": 1,
     "trades": 17,
     "streak_dir": -1,
-    "streak_len": 2,
-    "hour_bucket": 498964,
-    "hour_close": 70.68,
+    "streak_len": 3,
+    "hour_bucket": 498965,
+    "hour_close": 70.46,
     "streak_fired": false,
-    "last_eval_ms": 1796270588597,
-    "last_eval_hour": 71.29
+    "last_eval_ms": 1796274188980,
+    "last_eval_hour": 70.62
   },
   "D:XRPUSDT": {
     "bricks": [
-      0.9618068609297459,
       0.9532022782277227,
       0.9475086984586845,
       0.9446746744353783,
@@ -3468,20 +3467,21 @@
       0.9390320309613318,
       0.9362233608786957,
       0.9278476550447203,
-      0.933423091603884
+      0.933423091603884,
+      0.9250724377315258
     ],
-    "anchor": -0.06889670653535857,
-    "direction": 1,
-    "last_ms": 1796273760000,
+    "anchor": -0.077883233474754,
+    "direction": -1,
+    "last_ms": 1796274180000,
     "position": 1,
     "trades": 21,
     "streak_dir": -1,
-    "streak_len": 4,
-    "hour_bucket": 498964,
-    "hour_close": 0.9233,
+    "streak_len": 5,
+    "hour_bucket": 498965,
+    "hour_close": 0.9215,
     "streak_fired": false,
-    "last_eval_ms": 1796270589297,
-    "last_eval_hour": 0.9309
+    "last_eval_ms": 1796274189443,
+    "last_eval_hour": 0.9234
   },
   "_sent": {
     "D:SOLUSDT:D/SOLUSDT ENTER-LONG:497912": "39390415319",
