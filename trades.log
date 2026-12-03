@@ -21478,3 +21478,23 @@
 2026-12-03 15:27:53 IST  D/XRPUSDT: 5 min, hour not complete yet, price 0.8734
 2026-12-03 15:27:53 IST  done
 2026-12-03 15:27:53 IST    STALENESS: OK - worst last_ms is 0.0h behind (threshold 1h, 8 strategies checked)
+2026-12-03 15:32:21 IST  ============================================================
+2026-12-03 15:32:22 IST  A/SOLUSDT: flat. brick 65.5480  channel 62.1468 .. 124.2368  trades 0
+2026-12-03 15:32:22 IST  A/XRPUSDT: flat. brick 0.8989  channel 0.8753 .. 1.6590  trades 2
+2026-12-03 15:32:23 IST  B/SOLUSDT: SHORT entry - both timeframes bearish, brick 66.5635
+2026-12-03 15:32:23 IST    SENT B/SOLUSDT ENTER-SHORT  amount=1000 USDT  (http 200)
+2026-12-03 15:32:24 IST    journal: funding unavailable for SOLUSDT (HTTPError)
+2026-12-03 15:32:28 IST  B/SOLUSDT: holding SHORT. fast -1  slow -1  brick 66.5635  trades 4
+2026-12-03 15:32:28 IST  B/XRPUSDT: holding SHORT. fast -1  slow -1  brick 0.8880  trades 4
+2026-12-03 15:32:29 IST    C/SOLUSDT: VOL-SIZING - realized vol 75.3% (target 40%, band 30%-100%), base 1000 USDT -> size 531.17 USDT from 720 hourly closes
+2026-12-03 15:32:29 IST  C/SOLUSDT: SHORT entry - both timeframes bearish, brick 66.5635, realized vol 75.3% -> size 531.17 USDT
+2026-12-03 15:32:29 IST    SENT C/SOLUSDT ENTER-SHORT  amount=531.17 USDT  (http 200)
+2026-12-03 15:32:32 IST  C/SOLUSDT: holding SHORT. fast -1  slow -1  brick 66.5635  trades 4
+2026-12-03 15:32:32 IST  C/XRPUSDT: holding SHORT. fast -1  slow -1  brick 0.8880  trades 2
+2026-12-03 15:32:33 IST  D/SOLUSDT: holding LONG. dir -1  brick 65.4791  trades 17  streak 7/8
+2026-12-03 15:32:33 IST  D/XRPUSDT: SHORT entry (confirmed 8 bricks), brick 0.8818, flipping from position +1
+2026-12-03 15:32:34 IST    SENT D/XRPUSDT ENTER-SHORT  amount=1000 USDT  (http 200)
+2026-12-03 15:32:34 IST    journal: funding unavailable for XRPUSDT (HTTPError)
+2026-12-03 15:32:36 IST  D/XRPUSDT: holding SHORT. dir -1  brick 0.8818  trades 22  streak 8/8
+2026-12-03 15:32:36 IST  done
+2026-12-03 15:32:36 IST    STALENESS: OK - worst last_ms is 0.0h behind (threshold 1h, 8 strategies checked)
