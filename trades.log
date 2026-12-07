@@ -32936,3 +32936,17 @@
 2026-12-07 05:27:36 IST  D/XRPUSDT: 4 min, hour not complete yet, price 0.7714
 2026-12-07 05:27:36 IST  done
 2026-12-07 05:27:36 IST    STALENESS: OK - worst last_ms is 0.0h behind (threshold 1h, 8 strategies checked)
+2026-12-07 05:33:33 IST  ============================================================
+2026-12-07 05:33:33 IST  A/SOLUSDT: flat. brick 62.1468  channel 54.3959 .. 124.2368
+2026-12-07 05:33:34 IST  A/XRPUSDT: flat. brick 0.7661  channel 0.7264 .. 1.6590
+2026-12-07 05:33:34 IST  B/SOLUSDT: flat. fast -1  slow -1  brick 61.4944  trades 4
+2026-12-07 05:33:35 IST  B/XRPUSDT: holding SHORT. fast -1  slow -1  brick 0.7730  trades 4
+2026-12-07 05:33:35 IST  C/SOLUSDT: flat. fast -1  slow -1  brick 61.4944  trades 4
+2026-12-07 05:33:35 IST  C/XRPUSDT: holding SHORT. fast -1  slow -1  brick 0.7730  trades 2
+2026-12-07 05:33:36 IST  D/SOLUSDT: LONG entry (confirmed 8 bricks), brick 61.1197, flipping from position -1
+2026-12-07 05:33:37 IST    SENT D/SOLUSDT ENTER-LONG  amount=1000 USDT  (http 200)
+2026-12-07 05:33:37 IST    journal: funding unavailable for SOLUSDT (HTTPError)
+2026-12-07 05:33:41 IST  D/SOLUSDT: holding LONG. dir +1  brick 61.1197  trades 19  streak 8/8
+2026-12-07 05:33:41 IST  D/XRPUSDT: holding SHORT. dir +1  brick 0.7660  trades 22  streak 4/8
+2026-12-07 05:33:41 IST  done
+2026-12-07 05:33:41 IST    STALENESS: OK - worst last_ms is 0.0h behind (threshold 1h, 8 strategies checked)
