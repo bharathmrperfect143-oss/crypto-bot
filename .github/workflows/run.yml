@@ -83,7 +83,7 @@ jobs:
           D_XRP_EXIT_ALL:    ${{ secrets.D_XRP_EXIT_ALL }}
           # Renko+HA family (E, F, G) - same run, same state.json
           # RH_SYMBOLS limits warm-up to the symbols that actually have codes
-          RH_SYMBOLS:        SOLUSDT
+          RH_SYMBOLS:        SOLUSDT,XRPUSDT
           E_SOL_ENTER_LONG:  ${{ secrets.E_SOL_ENTER_LONG }}
           E_SOL_ENTER_SHORT: ${{ secrets.E_SOL_ENTER_SHORT }}
           E_SOL_EXIT_ALL:    ${{ secrets.E_SOL_EXIT_ALL }}
@@ -92,6 +92,14 @@ jobs:
           G_SOL_ENTER_LONG:  ${{ secrets.G_SOL_ENTER_LONG }}
           G_SOL_ENTER_SHORT: ${{ secrets.G_SOL_ENTER_SHORT }}
           G_SOL_EXIT_ALL:    ${{ secrets.G_SOL_EXIT_ALL }}
+          E_XRP_ENTER_LONG:  ${{ secrets.E_XRP_ENTER_LONG }}
+          E_XRP_ENTER_SHORT: ${{ secrets.E_XRP_ENTER_SHORT }}
+          E_XRP_EXIT_ALL:    ${{ secrets.E_XRP_EXIT_ALL }}
+          F_XRP_ENTER_LONG:  ${{ secrets.F_XRP_ENTER_LONG }}
+          F_XRP_ENTER_SHORT: ${{ secrets.F_XRP_ENTER_SHORT }}
+          G_XRP_ENTER_LONG:  ${{ secrets.G_XRP_ENTER_LONG }}
+          G_XRP_ENTER_SHORT: ${{ secrets.G_XRP_ENTER_SHORT }}
+          G_XRP_EXIT_ALL:    ${{ secrets.G_XRP_EXIT_ALL }}
           DRY_RUN:           ${{ github.event.inputs.dry_run }}
         run: python bot.py
 
