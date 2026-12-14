@@ -21287,3 +21287,38 @@
 2026-12-15 00:07:17 IST  D/XRPUSDT: 4 min, hour not complete yet, price 0.7663
 2026-12-15 00:07:17 IST  done
 2026-12-15 00:07:17 IST    STALENESS: OK - worst last_ms is 0.0h behind (threshold 1h, 8 strategies checked)
+2026-12-15 00:11:54 IST  ============================================================
+2026-12-15 00:11:55 IST  A/SOLUSDT: 4 min, hour not complete yet, price 57.0600
+2026-12-15 00:11:56 IST  A/XRPUSDT: 4 min, hour not complete yet, price 0.7673
+2026-12-15 00:11:56 IST  B/SOLUSDT: 4 min, hour not complete yet, price 57.0600
+2026-12-15 00:11:57 IST  B/XRPUSDT: 4 min, hour not complete yet, price 0.7673
+2026-12-15 00:11:57 IST  C/SOLUSDT: 4 min, hour not complete yet, price 57.0600
+2026-12-15 00:11:58 IST  C/XRPUSDT: 4 min, hour not complete yet, price 0.7673
+2026-12-15 00:11:58 IST  D/SOLUSDT: 4 min, hour not complete yet, price 57.0600
+2026-12-15 00:11:59 IST  D/XRPUSDT: 4 min, hour not complete yet, price 0.7672
+2026-12-15 00:11:59 IST  D/E: first run - pulling 900 days
+2026-12-15 00:12:00 IST    retry 1 after error: HTTP Error 400: Bad Request
+2026-12-15 00:12:03 IST    retry 2 after error: HTTP Error 400: Bad Request
+2026-12-15 00:12:07 IST  D/E: ERROR HTTPError: HTTP Error 400: Bad Request
+2026-12-15 00:12:07 IST  D/F: first run - pulling 900 days
+2026-12-15 00:12:07 IST    retry 1 after error: HTTP Error 400: Bad Request
+2026-12-15 00:12:11 IST    retry 2 after error: HTTP Error 400: Bad Request
+2026-12-15 00:12:14 IST  D/F: ERROR HTTPError: HTTP Error 400: Bad Request
+2026-12-15 00:12:14 IST  D/G: first run - pulling 900 days
+2026-12-15 00:12:15 IST    retry 1 after error: HTTP Error 400: Bad Request
+2026-12-15 00:12:19 IST    retry 2 after error: HTTP Error 400: Bad Request
+2026-12-15 00:12:22 IST  D/G: ERROR HTTPError: HTTP Error 400: Bad Request
+2026-12-15 00:12:22 IST  E/SOLUSDT: first run - pulling 200 days of 1m OHLC
+2026-12-15 00:17:47 IST  E/SOLUSDT: 288,000 minutes -> 103 bricks (box 1.0% / 1.0%)
+2026-12-15 00:17:47 IST  E/SOLUSDT: warm-up complete, starting FLAT
+2026-12-15 00:17:47 IST  F/SOLUSDT: first run - pulling 200 days of 1m OHLC
+2026-12-15 00:23:16 IST  F/SOLUSDT: 288,000 minutes -> 1,934 bricks (box=0.3%)
+2026-12-15 00:23:16 IST  F/SOLUSDT: warm-up complete, starting FLAT
+2026-12-15 00:23:16 IST  G/SOLUSDT: first run - pulling 200 days of 1m OHLC
+2026-12-15 00:28:39 IST  G/SOLUSDT: 288,000 minutes -> 103 bricks (box 1.0% / 1.3333333333333333%)
+2026-12-15 00:28:39 IST  G/SOLUSDT: warm-up complete, starting FLAT
+2026-12-15 00:28:39 IST  done
+2026-12-15 00:28:39 IST    STALENESS: FAIL - E:SOLUSDT has not been evaluated in 499243.0h (threshold 3h). Data is current but this STRATEGY is not being evaluated.
+2026-12-15 00:28:39 IST    STALENESS: FAIL - F:SOLUSDT has not been evaluated in 499243.0h (threshold 3h). Data is current but this STRATEGY is not being evaluated.
+2026-12-15 00:28:39 IST    STALENESS: FAIL - G:SOLUSDT has not been evaluated in 499243.0h (threshold 3h). Data is current but this STRATEGY is not being evaluated.
+2026-12-15 00:28:39 IST    This will trigger the Telegram alert via healthchecks.io.
