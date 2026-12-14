@@ -21513,3 +21513,41 @@
 2026-12-15 00:57:37 IST  G/SOLUSDT: flat. renko +0  ha +0  trades 0
 2026-12-15 00:57:37 IST  done
 2026-12-15 00:57:37 IST    STALENESS: OK - worst last_ms is 0.0h behind (threshold 1h, 11 strategies checked)
+2026-12-15 01:02:38 IST  ============================================================
+2026-12-15 01:02:39 IST  A/SOLUSDT: 5 min, hour not complete yet, price 57.1000
+2026-12-15 01:02:40 IST  A/XRPUSDT: 5 min, hour not complete yet, price 0.7677
+2026-12-15 01:02:40 IST  B/SOLUSDT: 5 min, hour not complete yet, price 57.1000
+2026-12-15 01:02:41 IST  B/XRPUSDT: 5 min, hour not complete yet, price 0.7677
+2026-12-15 01:02:42 IST  C/SOLUSDT: 5 min, hour not complete yet, price 57.1000
+2026-12-15 01:02:42 IST  C/XRPUSDT: 5 min, hour not complete yet, price 0.7677
+2026-12-15 01:02:43 IST  D/SOLUSDT: 5 min, hour not complete yet, price 57.1000
+2026-12-15 01:02:43 IST  D/XRPUSDT: 5 min, hour not complete yet, price 0.7677
+2026-12-15 01:02:43 IST  D/E: first run - pulling 900 days
+2026-12-15 01:02:44 IST    retry 1 after error: HTTP Error 400: Bad Request
+2026-12-15 01:02:48 IST    retry 2 after error: HTTP Error 400: Bad Request
+2026-12-15 01:02:51 IST  D/E: ERROR HTTPError: HTTP Error 400: Bad Request
+2026-12-15 01:02:51 IST  D/F: first run - pulling 900 days
+2026-12-15 01:02:52 IST    retry 1 after error: HTTP Error 400: Bad Request
+2026-12-15 01:02:56 IST    retry 2 after error: HTTP Error 400: Bad Request
+2026-12-15 01:02:59 IST  D/F: ERROR HTTPError: HTTP Error 400: Bad Request
+2026-12-15 01:02:59 IST  D/G: first run - pulling 900 days
+2026-12-15 01:03:00 IST    retry 1 after error: HTTP Error 400: Bad Request
+2026-12-15 01:03:04 IST    retry 2 after error: HTTP Error 400: Bad Request
+2026-12-15 01:03:07 IST  D/G: ERROR HTTPError: HTTP Error 400: Bad Request
+2026-12-15 01:03:08 IST  E/SOLUSDT: flat. renko +0  ha +0  trades 0
+2026-12-15 01:03:08 IST  E/XRPUSDT: first run - pulling 200 days of 1m OHLC
+2026-12-15 01:09:10 IST  E/XRPUSDT: 288,000 minutes -> 103 bricks (box 1.0% / 1.0%)
+2026-12-15 01:09:10 IST  E/XRPUSDT: warm-up complete, starting FLAT
+2026-12-15 01:09:10 IST  F/SOLUSDT: flat. renko +0  ha +0  trades 0
+2026-12-15 01:09:10 IST  F/XRPUSDT: first run - pulling 200 days of 1m OHLC
+2026-12-15 01:15:13 IST  F/XRPUSDT: 288,000 minutes -> 1,799 bricks (box=0.3%)
+2026-12-15 01:15:13 IST  F/XRPUSDT: warm-up complete, starting FLAT
+2026-12-15 01:15:13 IST  G/SOLUSDT: flat. renko +0  ha +0  trades 0
+2026-12-15 01:15:13 IST  G/XRPUSDT: first run - pulling 200 days of 1m OHLC
+2026-12-15 01:21:18 IST  G/XRPUSDT: 288,000 minutes -> 103 bricks (box 1.0% / 1.3333333333333333%)
+2026-12-15 01:21:18 IST  G/XRPUSDT: warm-up complete, starting FLAT
+2026-12-15 01:21:18 IST  done
+2026-12-15 01:21:18 IST    STALENESS: FAIL - E:XRPUSDT has not been evaluated in 499243.9h (threshold 3h). Data is current but this STRATEGY is not being evaluated.
+2026-12-15 01:21:18 IST    STALENESS: FAIL - F:XRPUSDT has not been evaluated in 499243.9h (threshold 3h). Data is current but this STRATEGY is not being evaluated.
+2026-12-15 01:21:18 IST    STALENESS: FAIL - G:XRPUSDT has not been evaluated in 499243.9h (threshold 3h). Data is current but this STRATEGY is not being evaluated.
+2026-12-15 01:21:18 IST    This will trigger the Telegram alert via healthchecks.io.
