@@ -3,6 +3,7 @@ name: renko bot
 on:
   schedule:
     - cron: '*/5 * * * *'
+
   workflow_dispatch:
     inputs:
       dry_run:
@@ -26,21 +27,25 @@ jobs:
       # run queued behind another (concurrency group) never evaluates stale
       # state.json and re-sends an hour's signal.
       - uses: actions/checkout@v4
+
         with:
           ref: ${{ github.ref_name }}
           fetch-depth: 0
 
       - name: Sync to latest branch tip
+
         run: |
           git fetch origin "${GITHUB_REF_NAME}"
           git reset --hard "origin/${GITHUB_REF_NAME}"
           echo "running on $(git rev-parse --short HEAD)"
 
       - uses: actions/setup-python@v5
+
         with:
           python-version: '3.12'
 
       - name: Run bot
+
         env:
           # 3Commas v2 API credentials - needed by bot.py to VERIFY each
           # signal was actually accepted by 3Commas (not just relayed
@@ -76,10 +81,22 @@ jobs:
           D_XRP_ENTER_LONG:  ${{ secrets.D_XRP_ENTER_LONG }}
           D_XRP_ENTER_SHORT: ${{ secrets.D_XRP_ENTER_SHORT }}
           D_XRP_EXIT_ALL:    ${{ secrets.D_XRP_EXIT_ALL }}
+          # Renko+HA family (E, F, G) - same run, same state.json
+          # RH_SYMBOLS limits warm-up to the symbols that actually have codes
+          RH_SYMBOLS:        SOLUSDT
+          E_SOL_ENTER_LONG:  ${{ secrets.E_SOL_ENTER_LONG }}
+          E_SOL_ENTER_SHORT: ${{ secrets.E_SOL_ENTER_SHORT }}
+          E_SOL_EXIT_ALL:    ${{ secrets.E_SOL_EXIT_ALL }}
+          F_SOL_ENTER_LONG:  ${{ secrets.F_SOL_ENTER_LONG }}
+          F_SOL_ENTER_SHORT: ${{ secrets.F_SOL_ENTER_SHORT }}
+          G_SOL_ENTER_LONG:  ${{ secrets.G_SOL_ENTER_LONG }}
+          G_SOL_ENTER_SHORT: ${{ secrets.G_SOL_ENTER_SHORT }}
+          G_SOL_EXIT_ALL:    ${{ secrets.G_SOL_EXIT_ALL }}
           DRY_RUN:           ${{ github.event.inputs.dry_run }}
         run: python bot.py
 
       - name: Save state
+
         if: always()
         run: |
           git config user.name  "renko-bot"
@@ -147,6 +164,7 @@ jobs:
           fi
 
       - name: Heartbeat (success)
+
         if: success()
         run: |
           if [ -n "${{ secrets.HEALTHCHECK_PING_URL_BOT }}" ]; then
@@ -154,6 +172,7 @@ jobs:
           fi
 
       - name: Heartbeat (failure)
+
         if: failure()
         run: |
           if [ -n "${{ secrets.HEALTHCHECK_PING_URL_BOT }}" ]; then
