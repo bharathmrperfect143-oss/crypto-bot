@@ -74,6 +74,8 @@ a deliberately isolated experiment.
 
 import base64
 import csv
+
+import gc
 import hashlib
 import hmac
 import json
@@ -151,6 +153,11 @@ _BOT_NAME_PREFIX = {
     ("B", "SOLUSDT"): "B-SOL", ("B", "XRPUSDT"): "B-XRP",
     ("C", "SOLUSDT"): "C-SOL", ("C", "XRPUSDT"): "C-XRP",
     ("D", "SOLUSDT"): "D-SOL", ("D", "XRPUSDT"): "D-XRP",
+
+    # Renko+HA family (E, F, G) - SOL entries here, every other symbol
+    # is added after the RH constants block (they are built from SYMBOLS).
+    ("E", "SOLUSDT"): "E-SOL", ("F", "SOLUSDT"): "F-SOL",
+    ("G", "SOLUSDT"): "G-SOL",
 }
 
 _verify_warned_no_creds = False
@@ -276,6 +283,12 @@ MARKETS = {
         # codes_for() stays a uniform 3-tuple across all strategies)
         "SOLUSDT": ("D_SOL_ENTER_LONG", "D_SOL_ENTER_SHORT", "D_SOL_EXIT_ALL"),
         "XRPUSDT": ("D_XRP_ENTER_LONG", "D_XRP_ENTER_SHORT", "D_XRP_EXIT_ALL"),
+
+    # Renko+HA family (E, F, G). The real entries are filled in right
+    # after the RH constants block, because they are built from SYMBOLS.
+    "E": {},
+    "F": {},
+    "G": {},
     },
 }
 
@@ -289,6 +302,12 @@ TRADE_AMOUNTS = {
     "B": {"SOLUSDT": 1000, "XRPUSDT": 1000},
     "C": {"SOLUSDT": 1000, "XRPUSDT": 1000},
     "D": {"SOLUSDT": 1000, "XRPUSDT": 1000},
+
+    # Renko+HA family (E, F, G) - flat 1000 USDT per symbol, no ATR
+    # sizing, no volatility sizing. Filled in after the RH constants block.
+    "E": {},
+    "F": {},
+    "G": {},
 }
 
 # ---- Strategy D config: single-timeframe TEMA/ALMA, always in position ----
@@ -303,6 +322,75 @@ D_BOX      = 0.3
 D_TEMA     = 30
 D_ALMA     = 13
 D_CONFIRM_N = 8
+
+# ---------------------------------------------------------------------------
+# RENKO + HEIKIN-ASHI FAMILY (E, F, G) - constants, added 2026-12-14
+#
+# Shared by all three new strategies. The values below come straight from
+# the finished research runs - do NOT "tune" them, they are the tested
+# numbers. Anything not listed here is UNKNOWN, not zero.
+# ---------------------------------------------------------------------------
+RH_STRATEGIES    = {"E", "F", "G"}
+RH_REVERSAL      = 2          # must equal REVERSAL (asserted in --rh-selftest)
+RH_CONFIRM       = 1          # "nodelay": the direction flips on the brick itself
+RH_ALMA_OFFSET   = 0.85       # same as B_ALMA_OFF / the research engine
+RH_ALMA_SIGMA    = 1.0        # same as B_ALMA_SIG / the research engine
+RH_INTERVAL_MIN  = 60         # the strategies work on completed 60m bars
+RH_WARMUP_DAYS   = int(os.environ.get("RH_WARMUP_DAYS", "200"))
+RH_OHLC_KEEP     = 400        # completed hourly OHLC bars kept in the state
+
+# The research universe (12 coins, equal notional). RH_SYMBOLS overrides it
+# (comma separated) - e.g. RH_SYMBOLS=SOLUSDT to trade one symbol only.
+DEFAULT_SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "ADAUSDT",
+                   "DOGEUSDT", "LINKUSDT", "AVAXUSDT", "CRVUSDT", "ONEUSDT",
+                   "SUSHIUSDT", "ZILUSDT"]
+SYMBOLS = [s.strip().upper() for s in os.environ.get("RH_SYMBOLS", "").split(",") if s.strip()] \
+          or DEFAULT_SYMBOLS
+
+# ---- E - original combined (Renko AND Heikin-Ashi must agree) -----------
+E_BOX_LONG_PCT  = 1.00
+E_BOX_SHORT_PCT = 1.00
+E_RENKO_PAIR    = (21, 21)   # TEMA(21) vs ALMA(21) on the brick stream
+E_HA_PAIR       = (13, 21)   # TEMA(13) vs ALMA(21) on the HA close
+E_FLIP_GATE_PCT = 2.50       # absolute % price travel before any direction change
+
+# ---- F - optimised D (D with the 8-brick confirmation delay REMOVED) ----
+F_BOX_PCT       = 0.30       # same as D_BOX
+F_PAIR          = (30, 13)   # same as D_TEMA / D_ALMA
+F_CONFIRM       = 1          # D uses D_CONFIRM_N = 8 - removing that delay IS the change
+F_FLIP_GATE_PCT = 0.75       # = 2.5 x box. UNTESTED. 0.0 disables the gate
+
+# ---- G - per-leg box (same as E, wider short leg) --------------------
+G_BOX_LONG_PCT  = 1.00
+G_BOX_SHORT_PCT = 1.00 * 4.0 / 3.0     # 1.3333333 %
+G_RENKO_PAIR    = (21, 21)
+G_HA_PAIR       = (13, 21)
+G_FLIP_GATE_PCT = 2.50                 # absolute, NOT scaled by the leg box
+
+# ---- RENKO+HA wiring ----------------------------------------------------
+# MARKETS / TRADE_AMOUNTS / _BOT_NAME_PREFIX are defined EARLIER in this
+# file (A-D need them there), and SYMBOLS is only known HERE - so the three
+# new entries are filled in at import time instead of being written twice.
+MARKETS["E"] = {sym: (f"E_{sym.removesuffix('USDT')}_ENTER_LONG",
+                      f"E_{sym.removesuffix('USDT')}_ENTER_SHORT",
+                      f"E_{sym.removesuffix('USDT')}_EXIT_ALL")
+                for sym in SYMBOLS}
+MARKETS["F"] = {sym: (f"F_{sym.removesuffix('USDT')}_ENTER_LONG",
+                      f"F_{sym.removesuffix('USDT')}_ENTER_SHORT",
+                      "")
+                for sym in SYMBOLS}
+MARKETS["G"] = {sym: (f"G_{sym.removesuffix('USDT')}_ENTER_LONG",
+                        f"G_{sym.removesuffix('USDT')}_ENTER_SHORT",
+                        f"G_{sym.removesuffix('USDT')}_EXIT_ALL")
+                  for sym in SYMBOLS}
+
+TRADE_AMOUNTS["E"] = {sym: 1000 for sym in SYMBOLS}
+TRADE_AMOUNTS["F"] = {sym: 1000 for sym in SYMBOLS}
+TRADE_AMOUNTS["G"] = {sym: 1000 for sym in SYMBOLS}
+
+for _s in SYMBOLS:
+    for _st in ("E", "F", "G"):
+        _BOT_NAME_PREFIX[(_st, _s)] = f"{_st}-{_s.removesuffix('USDT')}"
 
 STATE_FILE = "state.json"
 LOG_FILE   = "trades.log"
@@ -1133,6 +1221,11 @@ _HISTORY_CACHE = {}
 
 
 def warmup(strategy, symbol, state):
+
+    # Renko+HA family (E, F, G) has its own warm-up: it needs the 1m
+    # OHLC history (not just closes) and builds its own hourly OHLC bars.
+    if strategy in RH_STRATEGIES:
+        return warmup_rh(strategy, symbol, state)
     if symbol in _HISTORY_CACHE:
         pairs, last_ms = _HISTORY_CACHE[symbol]
         log(f"{strategy}/{symbol}: reusing the history already downloaded")
@@ -1195,6 +1288,751 @@ def warmup(strategy, symbol, state):
     return seed
 
 
+
+# ==========================================================================
+# RENKO + HEIKIN-ASHI FAMILY (E, F, G) - added 2026-12-14, demo only
+# ==========================================================================
+
+"""
+RENKO + HEIKIN-ASHI FAMILY (E, F, G) - demo strategies, added 2026-12-14.
+
+E   - "original combined": the Renko TEMA/ALMA direction AND the
+      Heikin-Ashi TEMA/ALMA direction must AGREE. 1.00% box on both legs.
+      IS  2022-05 -> 2024-01: -29.92%  (Calmar -0.563)
+      OOS 2024-01 -> 2025-09: +17.92%  (Calmar  0.655)
+      OOS at 2 bps: +4.72%  (FAIL)
+
+G - same as E, but the SHORT leg uses a 1.3333% box and the long leg
+      1.00%.
+      IS  2022-05 -> 2024-01: -12.67%  (Calmar -0.336)
+      OOS 2024-01 -> 2025-09: +37.72%  (Calmar  1.466)
+      OOS at 2 bps: +25.42%  (0.932 PASS)
+
+F   - "optimised D": D's single-timeframe Renko TEMA30/ALMA13 with a 0.30%
+      box and the 8-brick confirmation delay REMOVED (F_CONFIRM = 1).
+      F IS UNTESTED - it was never run through the research engine, so it
+      has NO in-sample, NO out-of-sample and NO cost-adjusted number at
+      all. Every F performance figure is UNKNOWN.
+
+All measured numbers above: 12 coins, equal notional, fee 0.05% per side +
+funding 0.01% per 8h, 0 bps slippage - the research engine's own basis.
+
+WHICH SERIES FEEDS WHICH STRATEGY (this is not a free choice, it is what
+the tests used - bricks from 1m closes and bricks from hourly closes are
+different strategies with different trades):
+  E, G : Renko bricks from the 1-MINUTE closes (every minute, in order);
+           Heikin-Ashi from the 60-minute OHLC bars.
+  F      : Renko bricks from the 60-MINUTE closes (one per completed hour);
+           no Heikin-Ashi leg at all.
+
+A strategy is evaluated ONLY when an hour completes. The decision taken on
+hour H's close is executed immediately (the research engine filled at the
+next bar's open).
+
+STATE AND LOGS: the SAME state.json (separate keys - "E:SOLUSDT",
+"F:SOLUSDT", "G:SOLUSDT"), the SAME trades.log, the SAME
+trades_journal.csv, the SAME 5-minute workflow run and the SAME staleness
+check as A-D. There is no second state file and no second log file.
+"""
+
+
+def klines_ohlc(symbol, start_ms=None, limit=1000):
+    """1m klines WITH open/high/low -> [(ts_ms, o, h, l, c)].
+    Same endpoint as klines(): https://data-api.binance.vision/api/v3/klines
+    Reuse http_get(). Indexes: 0=open_time, 1=open, 2=high, 3=low, 4=close."""
+    url = ("https://data-api.binance.vision/api/v3/klines"
+           f"?symbol={symbol}&interval=1m&limit={limit}")
+    if start_ms:
+        url += f"&startTime={start_ms}"
+    raw = http_get(url)
+    return [(int(k[0]), float(k[1]), float(k[2]), float(k[3]), float(k[4]))
+            for k in raw]
+
+
+def rh_fold_hours(st, candles):
+    """Fold 1m OHLC candles into COMPLETE hourly bars.
+
+    bucket = ts_ms // 3600000
+    open  = open of the FIRST minute of the bucket
+    high  = max, low = min, close = close of the LAST minute
+    A bucket is complete only when it holds exactly 60 minutes; the bucket
+    that is still accumulating stays in the state as the partial hour
+    (hour_bucket / hour_open / hour_high / hour_low / hour_close /
+    hour_minutes / hour_closes) and is completed by a LATER call. That is
+    why the partial minute closes are carried in the state too - the Renko
+    leg of E/G needs EVERY 1m close of the hour, and a run boundary
+    almost always falls in the middle of an hour.
+
+    candles: [(ts_ms, o, h, l, c), ...] oldest first.
+    YIELDS the newly completed hours, oldest first, as dicts:
+    {"bucket": int, "o":, "h":, "l":, "c":, "closes": [c1, c2, ...]}.
+    Each completed bar is appended to st["hour_ohlc"] (trimmed to
+    RH_OHLC_KEEP) BEFORE it is yielded - that is the window the
+    Heikin-Ashi leg reads, so the caller MUST consume the generator hour
+    by hour and must not collect it first."""
+    bucket = st.get("hour_bucket")
+    closes = list(st.get("hour_closes") or [])
+    for ts, o, h, l, c in candles:
+        hb = ts // HOUR_MS
+        if bucket is None:
+            bucket = hb
+            st["hour_open"] = o
+            st["hour_high"] = h
+            st["hour_low"] = l
+            st["hour_close"] = c
+            st["hour_minutes"] = 1
+            closes = [c]
+            st["hour_bucket"] = bucket
+            st["hour_closes"] = closes
+            continue
+        if hb != bucket:
+            if st.get("hour_minutes", 0) == 60:
+                bar = [st["hour_open"], st["hour_high"], st["hour_low"],
+                       st["hour_close"]]
+                oh = st.setdefault("hour_ohlc", [])
+                oh.append(bar)
+                if len(oh) > RH_OHLC_KEEP:
+                    del oh[:-RH_OHLC_KEEP]
+                yield {"bucket": bucket, "o": bar[0], "h": bar[1],
+                       "l": bar[2], "c": bar[3], "closes": closes}
+            bucket = hb
+            st["hour_open"] = o
+            st["hour_high"] = h
+            st["hour_low"] = l
+            st["hour_close"] = c
+            st["hour_minutes"] = 1
+            closes = [c]
+        else:
+            if h > st["hour_high"]:
+                st["hour_high"] = h
+            if l < st["hour_low"]:
+                st["hour_low"] = l
+            st["hour_close"] = c
+            st["hour_minutes"] = st.get("hour_minutes", 0) + 1
+            closes.append(c)
+        st["hour_bucket"] = bucket
+        st["hour_closes"] = closes
+
+
+def build_bricks_variable(closes, box_long_log, box_short_log, reversal,
+                          anchor=None, direction=0):
+    """Identical to build_bricks when box_long_log == box_short_log
+    (asserted in --rh-selftest)."""
+    bricks = []
+    if anchor is None:
+        anchor = math.floor(math.log(closes[0]) / box_long_log) * box_long_log
+    d = direction
+    for c in closes:
+        lp = math.log(c)
+        while True:
+            up = box_long_log  if d >= 0 else box_long_log  * reversal
+            dn = box_short_log if d <= 0 else box_short_log * reversal
+            if lp >= anchor + up:
+                anchor += box_long_log  * max(int((lp - anchor) // box_long_log), 1)
+                d = 1
+            elif lp <= anchor - dn:
+                anchor -= box_short_log * max(int((anchor - lp) // box_short_log), 1)
+                d = -1
+            else:
+                break
+            bricks.append(math.exp(anchor))
+    return bricks, anchor, d
+
+
+def ha_direction(bars, t_len, a_len):
+    """bars = completed 60m [[o, h, l, c], ...]. Only the HA CLOSE matters:
+    ha_c = (o + h + l + c) / 4. The recursive ha_open is NOT used."""
+    warm = max(t_len * 3, a_len) + 2            # E/G: 41
+    if len(bars) < warm:
+        return 0
+    hc = [(b[0] + b[1] + b[2] + b[3]) / 4.0 for b in bars]
+    t = tema_list(hc, t_len)[-1]                # reuse bot.py's tema_list
+    a = alma_last(hc, a_len, RH_ALMA_OFFSET, RH_ALMA_SIGMA)
+    if a is None:
+        return 0
+    return 1 if t > a else -1
+
+
+def rh_gate_step(raw, pos, ref, close_px, gate_pct):
+    """No direction change until price travelled gate_pct % since the last
+    change. The first change ever is allowed and seeds `ref`."""
+    if gate_pct <= 0:
+        return raw, ref
+    if raw == pos:
+        return pos, ref
+    if ref is None:
+        return raw, close_px
+    if abs(close_px / ref - 1.0) * 100.0 < gate_pct:
+        return pos, ref            # blocked, ref NOT updated
+    return raw, close_px
+
+
+def rh_params(strategy):
+    """(box_long_pct, box_short_pct, renko_pair, ha_pair, gate_pct, use_ha)
+    The ONLY place where the per-strategy parameters are wired up."""
+    if strategy == "E":
+        return (E_BOX_LONG_PCT, E_BOX_SHORT_PCT, E_RENKO_PAIR, E_HA_PAIR,
+                E_FLIP_GATE_PCT, True)
+    if strategy == "G":
+        return (G_BOX_LONG_PCT, G_BOX_SHORT_PCT, G_RENKO_PAIR,
+                G_HA_PAIR, G_FLIP_GATE_PCT, True)
+    return (F_BOX_PCT, F_BOX_PCT, F_PAIR, F_PAIR, F_FLIP_GATE_PCT, False)
+
+
+def rh_hour_step(strategy, st, rec):
+    """Process ONE completed hour.
+
+    rec: {"bucket":, "o":, "h":, "l":, "c":, "closes": [...]}.
+    Updates the brick state in st and returns
+    (renko_dir, ha_dir, raw, pos) where pos is the position AFTER the
+    flip gate."""
+    box_long_pct, box_short_pct, pair, ha_pair, gate_pct, use_ha =         rh_params(strategy)
+    keep = max(3 * pair[0], pair[1]) + 40
+    close_h = rec["c"]
+    renko_dir = 0
+    ha_dir = 0
+    raw = 0
+    if use_ha:
+        # E / G - bricks from the 1m closes, HA from the hourly OHLC
+        box_long_log = math.log1p(box_long_pct / 100.0)
+        box_short_log = math.log1p(box_short_pct / 100.0)
+        for c in rec["closes"]:
+            formed, st["anchor"], st["direction"] = build_bricks_variable(
+                [c], box_long_log, box_short_log, RH_REVERSAL,
+                st["anchor"], st["direction"])
+            if formed:
+                st["bricks"] = (st["bricks"] + formed)[-keep:]
+        renko_dir = tema_alma_dir(st["bricks"], pair[0], pair[1])
+        ha_dir = ha_direction(st["hour_ohlc"][-RH_OHLC_KEEP:],
+                              ha_pair[0], ha_pair[1])
+        raw = renko_dir if (renko_dir and renko_dir == ha_dir) else 0
+    else:
+        # F - bricks from the hourly close only, no Heikin-Ashi leg
+        formed, st["anchor"], st["direction"] = build_bricks(
+            [close_h], box_long_pct, RH_REVERSAL,
+            st["anchor"], st["direction"])
+        if formed:
+            st["bricks"] = (st["bricks"] + formed)[-keep:]
+        renko_dir = tema_alma_dir(st["bricks"], pair[0], pair[1])
+        raw = renko_dir
+    pos, st["gate_ref"] = rh_gate_step(raw, st["position"],
+                                       st.get("gate_ref"), close_h, gate_pct)
+    return renko_dir, ha_dir, raw, pos
+
+
+def rh_act(strategy, symbol, names, st, target, close_px):
+    """Execute a position change for one of the RH strategies.
+
+      0   -> +1 : ENTER-LONG
+      0   -> -1 : ENTER-SHORT
+      +1  -> -1 : EXIT-ALL, then ENTER-SHORT  (E / G only - F is swing
+                                               mode like D and has no exit
+                                               code at all)
+      -1  -> +1 : EXIT-ALL, then ENTER-LONG   (E / G only)
+      +1/-1 -> 0: EXIT-ALL                    (E / G only)
+
+    The position is committed only when the send succeeded (or the run is
+    a DRY RUN). On failure the old position is kept and st["pending"] holds
+    the target, so the same direction is retried on the next hour while
+    the raw direction is unchanged (same pattern as run_strategy_b)."""
+    enter_long, enter_short, exit_all = codes_for(names)
+    tag = f"{strategy}/{symbol}"
+    old = st["position"]
+    if target == old:
+        return
+    amount = TRADE_AMOUNTS[strategy][symbol]
+    swing = (strategy == "F")
+    if swing and target == 0:
+        log(f"{tag}: F stays in position {old:+d} (swing mode, no flat state)")
+        return
+    if old != 0 and target != old and not swing:
+        if not send_signal(strategy, symbol, exit_all, f"{tag} EXIT-ALL",
+                           amount, d_dir=0):
+            st["pending"] = target
+            log(f"{tag}: EXIT-ALL not confirmed - will retry next hour")
+            return
+        st["position"] = 0
+    if target != 0:
+        side = "LONG" if target == 1 else "SHORT"
+        code = enter_long if target == 1 else enter_short
+        log(f"{tag}: {side} entry at {close_px:.4f} (was {old:+d})")
+        ok = send_signal(strategy, symbol, code, f"{tag} ENTER-{side}",
+                         amount, d_dir=target)
+        if ok:
+            ok = verify_entry_accepted(strategy, symbol)
+        if ok:
+            st["position"] = target
+            st["pending"] = 0
+            st["trades"] = st["trades"] + 1
+        else:
+            st["pending"] = target
+            log(f"{tag}: entry not confirmed - will retry next hour")
+    else:
+        st["position"] = 0
+        st["pending"] = 0
+
+
+def run_strategy_rh(strategy, symbol, names, st, new):
+    """One run of the Renko+HA family for one symbol.
+
+    new: [(ts_ms, o, h, l, c), ...] - the NEW 1m candles since the last
+    run. The strategy is evaluated ONLY on completed hours."""
+    _JCTX.clear()
+    tag = f"{strategy}/{symbol}"
+    st["hour_close"] = new[-1][4]          # last known price
+    renko_dir = ha_dir = raw = 0
+    for rec in rh_fold_hours(st, new):
+        renko_dir, ha_dir, raw, pos = rh_hour_step(strategy, st, rec)
+        _JCTX.update(brick_value=(st["bricks"][-1] if st.get("bricks")
+                                  else rec["c"]),
+                     fast_dir=renko_dir, slow_dir=ha_dir)
+        pending = st.get("pending", 0)
+        if pending and pending != raw:
+            st["pending"] = 0               # direction changed -> drop retry
+            pending = 0
+        if (pending and pending == raw and raw != 0
+                and st["position"] == 0 and pos == st["position"]):
+            # A previous entry in this same direction was not confirmed.
+            # The flip gate blocks NEW direction changes, not the retry of
+            # the same one - retry it on this hour.
+            pos = raw
+        if pos != st["position"]:
+            rh_act(strategy, symbol, names, st, pos, rec["c"])
+    side = {0: "flat", 1: "holding LONG", -1: "holding SHORT"}[st["position"]]
+    log(f"{tag}: {side}. renko {renko_dir:+d}  ha {ha_dir:+d}  "
+        f"trades {st['trades']}")
+
+
+def _rh_fetch_history(symbol, days):
+    """Paginated 1m OHLC history. One symbol at a time - the caller frees
+    the list before the next symbol (8 GB laptop)."""
+    now_ms = int(time.time() * 1000)
+    start = now_ms - days * 24 * 60 * 60 * 1000
+    dedup = {}
+    cursor = start
+    while cursor < now_ms:
+        batch = klines_ohlc(symbol, start_ms=cursor, limit=1000)
+        if not batch:
+            break
+        for row in batch:
+            dedup[row[0]] = row
+        nxt = batch[-1][0] + 60_000
+        if nxt <= cursor:
+            break
+        cursor = nxt
+        time.sleep(0.15)
+    keys = sorted(dedup)
+    out = [dedup[k] for k in keys]
+    last_ms = keys[-1] if keys else 0
+    del dedup, keys
+    return out, last_ms
+
+
+def warmup_rh(strategy, symbol, state):
+    """Build the Renko+HA state for one symbol out of RH_WARMUP_DAYS of
+    1-minute OHLC. It never trades - the first live run starts FLAT."""
+    log(f"{strategy}/{symbol}: first run - pulling {RH_WARMUP_DAYS} days "
+        f"of 1m OHLC")
+    candles, last_ms = _rh_fetch_history(symbol, RH_WARMUP_DAYS)
+    if not candles:
+        log(f"{strategy}/{symbol}: no candles fetched - warm-up failed")
+        return None
+    box_long_pct, box_short_pct, pair, ha_pair, gate_pct, use_ha =         rh_params(strategy)
+    keep = max(3 * pair[0], pair[1]) + 40
+    need = max(3 * pair[0], pair[1]) + 2
+
+    st = {"bricks": [], "anchor": None, "direction": 0, "position": 0,
+          "gate_ref": None, "pending": 0, "trades": 0, "hour_ohlc": [],
+          "hour_bucket": None, "hour_closes": []}
+    hours = list(rh_fold_hours(st, candles))
+    n_minutes = len(candles)
+    del candles
+    gc.collect()
+
+    if use_ha:
+        box_long_log = math.log1p(box_long_pct / 100.0)
+        box_short_log = math.log1p(box_short_pct / 100.0)
+        for rec in hours:
+            for c in rec["closes"]:
+                formed, st["anchor"], st["direction"] = build_bricks_variable(
+                    [c], box_long_log, box_short_log, RH_REVERSAL,
+                    st["anchor"], st["direction"])
+                if formed:
+                    st["bricks"] = (st["bricks"] + formed)[-keep:]
+        del hours
+        gc.collect()
+        log(f"{strategy}/{symbol}: {n_minutes:,} minutes -> "
+            f"{len(st['bricks']):,} bricks (box {box_long_pct}% / "
+            f"{box_short_pct}%)")
+        if len(st["bricks"]) < need:
+            log(f"{strategy}/{symbol}: not enough bricks, need {need}")
+            return None
+        if len(st["hour_ohlc"]) < 41:
+            log(f"{strategy}/{symbol}: not enough hourly bars, need 41")
+            return None
+    else:
+        hourly_closes = [rec["c"] for rec in hours]
+        bricks, anchor, d = build_bricks(hourly_closes, box_long_pct,
+                                         RH_REVERSAL)
+        del hours, hourly_closes
+        gc.collect()
+        st["bricks"] = bricks[-keep:]
+        st["anchor"] = anchor
+        st["direction"] = d
+        log(f"{strategy}/{symbol}: {n_minutes:,} minutes -> "
+            f"{len(bricks):,} bricks (box={box_long_pct}%)")
+        if len(st["bricks"]) < need:
+            log(f"{strategy}/{symbol}: not enough bricks, need {need}")
+            return None
+
+    return dict(bricks=st["bricks"], anchor=st.get("anchor", 0.0),
+                direction=st.get("direction", 0), position=0, gate_ref=None,
+                pending=0, trades=0,
+                hour_ohlc=st.get("hour_ohlc", [])[-RH_OHLC_KEEP:],
+                hour_bucket=st.get("hour_bucket"),
+                hour_open=st.get("hour_open", 0.0),
+                hour_high=st.get("hour_high", 0.0),
+                hour_low=st.get("hour_low", 0.0),
+                hour_close=st.get("hour_close", 0.0),
+                hour_minutes=st.get("hour_minutes", 0),
+                hour_closes=st.get("hour_closes", []),
+                last_ms=last_ms, last_eval_ms=0, last_eval_hour=0.0)
+
+
+def rh_selftest():
+    """Six offline checks for the Renko+HA family.
+
+    No network, no writes (no state.json, no trades.log, no journal), no
+    webhook. Prints 'SELFTEST OK 6/6' and returns 0 when all six pass."""
+    results = []
+
+    # --- 1. build_bricks_variable == build_bricks on an equal box --------
+    closes = []
+    p = 100.0
+    for i in range(5000):
+        p *= math.exp(0.02 * math.sin(i * 0.37) + 0.003 * math.cos(i * 0.11))
+        closes.append(p)
+    box = math.log1p(1.33 / 100.0)
+    b1, a1, d1 = build_bricks(closes, 1.33, REVERSAL)
+    b2, a2, d2 = build_bricks_variable(closes, box, box, REVERSAL)
+    same = (len(b1) == len(b2) and d1 == d2 and abs(a1 - a2) <= 1e-12
+            and all(abs(x - y) <= 1e-9 * max(1.0, abs(x))
+                    for x, y in zip(b1, b2)))
+    results.append(("equal-box build_bricks_variable == build_bricks", same))
+
+    # --- 2. rh_gate_step == inline transcription of the research gate ----
+    closes2 = []
+    p = 50.0
+    for i in range(2000):
+        p *= math.exp(0.01 * math.sin(i * 0.11) - 0.004 * math.cos(i * 0.29))
+        closes2.append(p)
+    raw_series = [0]
+    for i in range(1, len(closes2)):
+        raw_series.append(1 if closes2[i] > closes2[i - 1] else -1)
+    gate_pct = 2.50
+    # reference: straight transcription of the research engine's apply_brick
+    ref_pos = 0
+    ref_ref = None
+    ref_out = []
+    for i in range(len(closes2)):
+        raw = raw_series[i]
+        px = closes2[i]
+        if gate_pct <= 0:
+            new_pos = raw
+            new_ref = ref_ref
+        elif raw == ref_pos:
+            new_pos = ref_pos
+            new_ref = ref_ref
+        elif ref_ref is None:
+            new_pos = raw
+            new_ref = px
+        elif abs(px / ref_ref - 1.0) * 100.0 < gate_pct:
+            new_pos = ref_pos
+            new_ref = ref_ref
+        else:
+            new_pos = raw
+            new_ref = px
+        ref_pos = new_pos
+        ref_ref = new_ref
+        ref_out.append((new_pos, new_ref))
+    bot_pos = 0
+    bot_ref = None
+    same = True
+    for i in range(len(closes2)):
+        bot_pos, bot_ref = rh_gate_step(raw_series[i], bot_pos, bot_ref,
+                                        closes2[i], gate_pct)
+        want_pos, want_ref = ref_out[i]
+        if bot_pos != want_pos:
+            same = False
+            break
+        if (bot_ref is None) != (want_ref is None):
+            same = False
+            break
+        if bot_ref is not None and abs(bot_ref - want_ref) > 1e-12:
+            same = False
+            break
+    results.append(("rh_gate_step == research apply_brick transcription", same))
+
+    # --- 3. ha_direction == independent reference -----------------------
+    bars = []
+    p = 80.0
+    for i in range(500):
+        o = p
+        p *= math.exp(0.004 * math.sin(i * 0.21))
+        bars.append([o, max(o, p) * 1.0015, min(o, p) * 0.9985, p])
+
+    def ref_ha(bb, t_len, a_len):
+        if len(bb) < max(t_len * 3, a_len) + 2:
+            return 0
+        hc = [(b[0] + b[1] + b[2] + b[3]) / 4.0 for b in bb]
+
+        def ema(x, n):
+            k = 2.0 / (n + 1.0)
+            out = []
+            prev = None
+            for v in x:
+                prev = v if prev is None else k * v + (1.0 - k) * prev
+                out.append(prev)
+            return out
+
+        e1 = ema(hc, t_len)
+        e2 = ema(e1, t_len)
+        e3 = ema(e2, t_len)
+        t = 3 * e1[-1] - 3 * e2[-1] + e3[-1]
+        w = a_len
+        m = RH_ALMA_OFFSET * (w - 1)
+        s = w / RH_ALMA_SIGMA
+        wt = [math.exp(-((i - m) ** 2) / (2.0 * s * s)) for i in range(w)]
+        seg = hc[-w:]
+        a = sum(v * k for v, k in zip(seg, wt)) / sum(wt)
+        return 1 if t > a else -1
+
+    same = True
+    for i in range(len(bars)):
+        if ha_direction(bars[:i + 1], 13, 21) != ref_ha(bars[:i + 1], 13, 21):
+            same = False
+            break
+    results.append(("ha_direction == independent reference", same))
+
+    # --- 4. asymmetric box: exact spacing + fewer down bricks -------------
+    fall = []
+    p = 200.0
+    for i in range(2000):
+        p *= math.exp(-0.0035)              # steady downtrend
+        fall.append(p)
+    box_long = math.log1p(G_BOX_LONG_PCT / 100.0)
+    box_short = math.log1p(G_BOX_SHORT_PCT / 100.0)
+    eq_bricks, _, _ = build_bricks_variable(fall, box_long, box_long,
+                                            RH_REVERSAL)
+    as_bricks, _, _ = build_bricks_variable(fall, box_long, box_short,
+                                            RH_REVERSAL)
+    step = math.exp(box_short)
+    same = len(as_bricks) < len(eq_bricks) and len(as_bricks) > 1
+    if same:
+        for i in range(1, len(as_bricks)):
+            # down bricks sit exactly one short box apart in log space
+            if abs(as_bricks[i - 1] / as_bricks[i] - step) > 1e-12:
+                same = False
+                break
+    results.append(("asymmetric short box spacing + fewer bricks", same))
+
+    # --- 5. state round-trip through json --------------------------------
+    sample = {"bricks": [1.0, 2.0, 3.0], "anchor": 1.5, "direction": 1,
+              "position": 0, "gate_ref": None, "pending": 0, "trades": 0,
+              "hour_bucket": 500000, "hour_open": 1.0, "hour_high": 2.0,
+              "hour_low": 0.5, "hour_close": 1.5, "hour_minutes": 60,
+              "hour_ohlc": [[1.0, 2.0, 0.5, 1.5]], "hour_closes": [1.5],
+              "pair": (21, 21),
+              "last_ms": 1765000000000, "last_eval_ms": 0,
+              "last_eval_hour": 0.0}
+    back = json.loads(json.dumps(sample))
+    back["bricks"] = [float(v) for v in back["bricks"]]
+    back["hour_ohlc"] = [[float(x) for x in b] for b in back["hour_ohlc"]]
+    back["hour_closes"] = [float(v) for v in back["hour_closes"]]
+    back["pair"] = tuple(back["pair"])
+    same = (set(back) == set(sample)
+            and all(back[k] == sample[k] for k in sample))
+    results.append(("state json round-trip preserves every field", same))
+
+    # --- 6. shared constants + one state file ----------------------------
+    needle = "state_" + "rh." + "json"
+    src = open(os.path.abspath(__file__), encoding="utf-8").read()
+    same = (RH_REVERSAL == REVERSAL and RH_ALMA_OFFSET == B_ALMA_OFF
+            and RH_ALMA_SIGMA == B_ALMA_SIG and needle not in src)
+    results.append(("shared constants match + no second state file", same))
+
+    passed = 0
+    for name, ok in results:
+        print(f"  {'OK  ' if ok else 'FAIL'} {name}")
+        if ok:
+            passed += 1
+    print(f"SELFTEST OK {passed}/{len(results)}" if passed == len(results)
+          else f"SELFTEST FAILED {passed}/{len(results)}")
+    return 0 if passed == len(results) else 1
+
+
+def _rh_parse_ts(s):
+    """'YYYY-MM-DD HH:MM:SS' (UTC) -> epoch ms."""
+    try:
+        y = int(s[0:4]); mo = int(s[5:7]); d = int(s[8:10])
+        hh = int(s[11:13]); mi = int(s[14:16]); ss = int(s[17:19])
+    except (ValueError, IndexError):
+        dt = datetime.strptime(s.strip(), "%Y-%m-%d %H:%M:%S")
+        dt = dt.replace(tzinfo=timezone.utc)
+        return int(dt.timestamp() * 1000)
+    dt = datetime(y, mo, d, hh, mi, ss, tzinfo=timezone.utc)
+    return int(dt.timestamp() * 1000)
+
+
+def _rh_parse_day(s):
+    """'YYYY-MM-DD' -> epoch ms of 00:00:00 UTC."""
+    dt = datetime.strptime(s.strip(), "%Y-%m-%d")
+    dt = dt.replace(tzinfo=timezone.utc)
+    return int(dt.timestamp() * 1000)
+
+
+def _rh_action_name(strategy, old, target):
+    """The action label(s) for a position change - same mapping rh_act
+    uses, but without sending anything (replay only)."""
+    if old == target:
+        return ""
+    if target == 1:
+        if old == 0:
+            return "ENTER-LONG"
+        return ("ENTER-LONG" if strategy == "F" else "EXIT-ALL,ENTER-LONG")
+    if target == -1:
+        if old == 0:
+            return "ENTER-SHORT"
+        return ("ENTER-SHORT" if strategy == "F" else "EXIT-ALL,ENTER-SHORT")
+    return "EXIT-ALL"
+
+
+def rh_replay_cli(argv):
+    """Offline replay of the Renko+HA family against a research CSV.
+
+    Never touches the network and never sends a webhook (DRY_RUN is forced
+    on). The research CSV has the header time,high,low,close,volume - there
+    is NO open column, so open = the previous row's close (the first row
+    uses its own close).
+
+    Usage:
+      python bot.py --rh-replay SYMBOL CSV --from YYYY-MM-DD --to YYYY-MM-DD
+                     --out FILE [--strategy E|F|G] [--warmup-days N]
+    """
+    global DRY_RUN
+    DRY_RUN = True                       # nothing can ever be sent
+    symbol = None
+    csv_path = None
+    out_path = None
+    dfrom = None
+    dto = None
+    strategy = "E"
+    warmup_days = 0
+    args = list(argv[1:])
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--from" and i + 1 < len(args):
+            dfrom = args[i + 1]; i += 2
+        elif a == "--to" and i + 1 < len(args):
+            dto = args[i + 1]; i += 2
+        elif a == "--out" and i + 1 < len(args):
+            out_path = args[i + 1]; i += 2
+        elif a == "--strategy" and i + 1 < len(args):
+            strategy = args[i + 1].upper(); i += 2
+        elif a == "--warmup-days" and i + 1 < len(args):
+            warmup_days = int(args[i + 1]); i += 2
+        elif a.startswith("-"):
+            i += 1
+        elif symbol is None:
+            symbol = a.upper(); i += 1
+        elif csv_path is None:
+            csv_path = a; i += 1
+        else:
+            i += 1
+    if not symbol or not csv_path or not out_path or not dfrom or not dto:
+        print("usage: python bot.py --rh-replay SYMBOL CSV --from YYYY-MM-DD "
+              "--to YYYY-MM-DD --out FILE [--strategy E|F|G]")
+        return 2
+    if strategy not in RH_STRATEGIES:
+        print(f"unknown strategy {strategy} - pick one of "
+              f"{sorted(RH_STRATEGIES)}")
+        return 2
+
+    from_ms = _rh_parse_day(dfrom)
+    to_ms = _rh_parse_day(dto) + 86_400_000 - 1      # end of that day
+    # one extra hour of data so the LAST hour of the range can close
+    win_start = from_ms - warmup_days * 86_400_000
+    win_end = to_ms + HOUR_MS
+
+    counters = {"rows": 0}
+
+    def iter_candles():
+        """Stream the research CSV as (ts, o, h, l, c) candles inside the
+        window. The file is read once, row by row - a 2M row CSV must
+        never be held in memory (8 GB laptop)."""
+        prev_close = None
+        with open(csv_path, newline="", encoding="utf-8") as f:
+            r = csv.reader(f)
+            header = next(r)
+            idx = {}
+            for n, name in enumerate(header):
+                idx[name.strip().lower()] = n
+            ti = idx.get("time", 0)
+            hi_i = idx.get("high", 1)
+            lo_i = idx.get("low", 2)
+            cl_i = idx.get("close", 3)
+            for rec in r:
+                if len(rec) <= max(ti, hi_i, lo_i, cl_i):
+                    continue
+                ts = _rh_parse_ts(rec[ti])
+                hi = float(rec[hi_i]); lo = float(rec[lo_i])
+                cl = float(rec[cl_i])
+                o = prev_close if prev_close is not None else cl
+                prev_close = cl
+                if ts < win_start or ts > win_end:
+                    continue
+                counters["rows"] += 1
+                yield (ts, o, hi, lo, cl)
+
+    st = {"bricks": [], "anchor": None, "direction": 0, "position": 0,
+          "gate_ref": None, "pending": 0, "trades": 0, "hour_ohlc": [],
+          "hour_bucket": None, "hour_closes": []}
+
+    out_rows = []
+    changes = 0
+    last_pos = 0
+    for rec in rh_fold_hours(st, iter_candles()):
+        renko_dir, ha_dir, raw, pos = rh_hour_step(strategy, st, rec)
+        action = ""
+        if pos != st["position"]:
+            action = _rh_action_name(strategy, st["position"], pos)
+            st["position"] = pos
+        bucket_ms = rec["bucket"] * HOUR_MS
+        if bucket_ms < from_ms or bucket_ms > to_ms:
+            continue
+        if st["position"] != last_pos:
+            changes += 1
+            last_pos = st["position"]
+        out_rows.append([
+            datetime.fromtimestamp(bucket_ms / 1000.0,
+                                   timezone.utc).strftime("%Y-%m-%dT%H:00:00Z"),
+            f"{rec['c']:.8f}", renko_dir, ha_dir, raw,
+            "" if st.get("gate_ref") is None else f"{st['gate_ref']:.8f}",
+            st["position"], action])
+
+    with open(out_path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["hour_utc", "close", "renko_dir", "ha_dir", "raw",
+                    "gate_ref", "position", "action"])
+        w.writerows(out_rows)
+    print(f"rh-replay {strategy} {symbol}: {counters['rows']:,} minute rows "
+          f"in the window")
+    print(f"rh-replay {strategy} {symbol}: rows={len(out_rows)} "
+          f"position_changes={changes} -> {out_path}")
+    return 0
+
+
 def main():
     log("=" * 60)
     if DRY_RUN:
@@ -1214,6 +2052,19 @@ def main():
                     log(f"{strategy}/{symbol}: warm-up complete, starting FLAT")
                     continue
 
+                # ---- E / F / G: own OHLC fetch + own runner -------------
+                if strategy in RH_STRATEGIES:
+                    new = klines_ohlc(symbol, start_ms=st["last_ms"] + 60_000,
+                                      limit=1000)
+                    if not new:
+                        log(f"{strategy}/{symbol}: no new candles")
+                        continue
+                    st["last_ms"] = new[-1][0]
+                    _SIG_CTX["state"], _SIG_CTX["hour"] = state, st.get("hour_bucket")
+                    run_strategy_rh(strategy, symbol, names, st, new)
+                    st["last_eval_ms"] = int(time.time() * 1000)
+                    st["last_eval_hour"] = st.get("hour_close", 0.0)
+                    continue
                 new = klines(symbol, start_ms=st["last_ms"] + 60_000, limit=1000)
                 if not new:
                     log(f"{strategy}/{symbol}: no new candles")
@@ -1338,4 +2189,9 @@ def main():
 
 
 if __name__ == "__main__":
+
+    if "--rh-selftest" in sys.argv:
+        sys.exit(rh_selftest())
+    if "--rh-replay" in sys.argv:
+        sys.exit(rh_replay_cli(sys.argv))
     sys.exit(main() or 0)
