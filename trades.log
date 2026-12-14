@@ -21551,3 +21551,32 @@
 2026-12-15 01:21:18 IST    STALENESS: FAIL - F:XRPUSDT has not been evaluated in 499243.9h (threshold 3h). Data is current but this STRATEGY is not being evaluated.
 2026-12-15 01:21:18 IST    STALENESS: FAIL - G:XRPUSDT has not been evaluated in 499243.9h (threshold 3h). Data is current but this STRATEGY is not being evaluated.
 2026-12-15 01:21:18 IST    This will trigger the Telegram alert via healthchecks.io.
+2026-12-15 01:23:06 IST  ============================================================
+2026-12-15 01:23:07 IST  A/SOLUSDT: 21 min, hour not complete yet, price 57.0200
+2026-12-15 01:23:07 IST  A/XRPUSDT: 21 min, hour not complete yet, price 0.7672
+2026-12-15 01:23:08 IST  B/SOLUSDT: 21 min, hour not complete yet, price 57.0100
+2026-12-15 01:23:08 IST  B/XRPUSDT: 21 min, hour not complete yet, price 0.7672
+2026-12-15 01:23:09 IST  C/SOLUSDT: 21 min, hour not complete yet, price 57.0200
+2026-12-15 01:23:09 IST  C/XRPUSDT: 21 min, hour not complete yet, price 0.7672
+2026-12-15 01:23:09 IST  D/SOLUSDT: 21 min, hour not complete yet, price 57.0200
+2026-12-15 01:23:10 IST  D/XRPUSDT: 21 min, hour not complete yet, price 0.7673
+2026-12-15 01:23:10 IST  D/E: first run - pulling 900 days
+2026-12-15 01:23:10 IST    retry 1 after error: HTTP Error 400: Bad Request
+2026-12-15 01:23:14 IST    retry 2 after error: HTTP Error 400: Bad Request
+2026-12-15 01:23:17 IST  D/E: ERROR HTTPError: HTTP Error 400: Bad Request
+2026-12-15 01:23:17 IST  D/F: first run - pulling 900 days
+2026-12-15 01:23:18 IST    retry 1 after error: HTTP Error 400: Bad Request
+2026-12-15 01:23:21 IST    retry 2 after error: HTTP Error 400: Bad Request
+2026-12-15 01:23:25 IST  D/F: ERROR HTTPError: HTTP Error 400: Bad Request
+2026-12-15 01:23:25 IST  D/G: first run - pulling 900 days
+2026-12-15 01:23:25 IST    retry 1 after error: HTTP Error 400: Bad Request
+2026-12-15 01:23:28 IST    retry 2 after error: HTTP Error 400: Bad Request
+2026-12-15 01:23:32 IST  D/G: ERROR HTTPError: HTTP Error 400: Bad Request
+2026-12-15 01:23:32 IST  E/SOLUSDT: flat. renko +0  ha +0  trades 0
+2026-12-15 01:23:33 IST  E/XRPUSDT: flat. renko +0  ha +0  trades 0
+2026-12-15 01:23:33 IST  F/SOLUSDT: flat. renko +0  ha +0  trades 0
+2026-12-15 01:23:34 IST  F/XRPUSDT: flat. renko +0  ha +0  trades 0
+2026-12-15 01:23:34 IST  G/SOLUSDT: flat. renko +0  ha +0  trades 0
+2026-12-15 01:23:34 IST  G/XRPUSDT: flat. renko +0  ha +0  trades 0
+2026-12-15 01:23:34 IST  done
+2026-12-15 01:23:34 IST    STALENESS: OK - worst last_ms is 0.0h behind (threshold 1h, 14 strategies checked)
