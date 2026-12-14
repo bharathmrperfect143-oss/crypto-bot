@@ -22116,3 +22116,32 @@
 2026-12-15 02:53:19 IST  G/XRPUSDT: holding SHORT. renko +0  ha +0  trades 1
 2026-12-15 02:53:19 IST  done
 2026-12-15 02:53:19 IST    STALENESS: OK - worst last_ms is 0.0h behind (threshold 1h, 14 strategies checked)
+2026-12-15 02:57:27 IST  ============================================================
+2026-12-15 02:57:28 IST  A/SOLUSDT: 5 min, hour not complete yet, price 56.3800
+2026-12-15 02:57:29 IST  A/XRPUSDT: 5 min, hour not complete yet, price 0.7561
+2026-12-15 02:57:29 IST  B/SOLUSDT: 5 min, hour not complete yet, price 56.3800
+2026-12-15 02:57:30 IST  B/XRPUSDT: 5 min, hour not complete yet, price 0.7561
+2026-12-15 02:57:31 IST  C/SOLUSDT: 5 min, hour not complete yet, price 56.3900
+2026-12-15 02:57:31 IST  C/XRPUSDT: 5 min, hour not complete yet, price 0.7561
+2026-12-15 02:57:32 IST  D/SOLUSDT: 5 min, hour not complete yet, price 56.3800
+2026-12-15 02:57:32 IST  D/XRPUSDT: 5 min, hour not complete yet, price 0.7561
+2026-12-15 02:57:32 IST  D/E: first run - pulling 900 days
+2026-12-15 02:57:33 IST    retry 1 after error: HTTP Error 400: Bad Request
+2026-12-15 02:57:37 IST    retry 2 after error: HTTP Error 400: Bad Request
+2026-12-15 02:57:40 IST  D/E: ERROR HTTPError: HTTP Error 400: Bad Request
+2026-12-15 02:57:40 IST  D/F: first run - pulling 900 days
+2026-12-15 02:57:41 IST    retry 1 after error: HTTP Error 400: Bad Request
+2026-12-15 02:57:45 IST    retry 2 after error: HTTP Error 400: Bad Request
+2026-12-15 02:57:48 IST  D/F: ERROR HTTPError: HTTP Error 400: Bad Request
+2026-12-15 02:57:48 IST  D/G: first run - pulling 900 days
+2026-12-15 02:57:49 IST    retry 1 after error: HTTP Error 400: Bad Request
+2026-12-15 02:57:52 IST    retry 2 after error: HTTP Error 400: Bad Request
+2026-12-15 02:57:56 IST  D/G: ERROR HTTPError: HTTP Error 400: Bad Request
+2026-12-15 02:57:56 IST  E/SOLUSDT: holding SHORT. renko +0  ha +0  trades 1
+2026-12-15 02:57:57 IST  E/XRPUSDT: holding SHORT. renko +0  ha +0  trades 1
+2026-12-15 02:57:57 IST  F/SOLUSDT: holding SHORT. renko +0  ha +0  trades 1
+2026-12-15 02:57:58 IST  F/XRPUSDT: holding SHORT. renko +0  ha +0  trades 1
+2026-12-15 02:57:59 IST  G/SOLUSDT: holding SHORT. renko +0  ha +0  trades 1
+2026-12-15 02:57:59 IST  G/XRPUSDT: holding SHORT. renko +0  ha +0  trades 1
+2026-12-15 02:57:59 IST  done
+2026-12-15 02:57:59 IST    STALENESS: OK - worst last_ms is 0.0h behind (threshold 1h, 14 strategies checked)
