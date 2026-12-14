@@ -283,13 +283,13 @@ MARKETS = {
         # codes_for() stays a uniform 3-tuple across all strategies)
         "SOLUSDT": ("D_SOL_ENTER_LONG", "D_SOL_ENTER_SHORT", "D_SOL_EXIT_ALL"),
         "XRPUSDT": ("D_XRP_ENTER_LONG", "D_XRP_ENTER_SHORT", "D_XRP_EXIT_ALL"),
+    },
 
     # Renko+HA family (E, F, G). The real entries are filled in right
     # after the RH constants block, because they are built from SYMBOLS.
     "E": {},
     "F": {},
     "G": {},
-    },
 }
 
 # base trade amount per (strategy, symbol), in USDT.
@@ -1548,10 +1548,16 @@ def rh_act(strategy, symbol, names, st, target, close_px):
     if old != 0 and target != old and not swing:
         if not send_signal(strategy, symbol, exit_all, f"{tag} EXIT-ALL",
                            amount, d_dir=0):
-            st["pending"] = target
+            if target == 0:
+                st["pending"] = 0
+                st["pending_exit"] = True
+            else:
+                st["pending"] = target
+                st["pending_exit"] = False
             log(f"{tag}: EXIT-ALL not confirmed - will retry next hour")
             return
         st["position"] = 0
+        st["pending_exit"] = False
     if target != 0:
         side = "LONG" if target == 1 else "SHORT"
         code = enter_long if target == 1 else enter_short
@@ -1563,44 +1569,65 @@ def rh_act(strategy, symbol, names, st, target, close_px):
         if ok:
             st["position"] = target
             st["pending"] = 0
+            st["pending_exit"] = False
             st["trades"] = st["trades"] + 1
         else:
             st["pending"] = target
+            st["pending_exit"] = False
             log(f"{tag}: entry not confirmed - will retry next hour")
     else:
         st["position"] = 0
         st["pending"] = 0
+        st["pending_exit"] = False
 
 
 def run_strategy_rh(strategy, symbol, names, st, new):
     """One run of the Renko+HA family for one symbol.
 
     new: [(ts_ms, o, h, l, c), ...] - the NEW 1m candles since the last
-    run. The strategy is evaluated ONLY on completed hours."""
+    run. The strategy is evaluated ONLY on completed hours. Returns the
+    close of the last completed hour evaluated in this run, or None."""
     _JCTX.clear()
     tag = f"{strategy}/{symbol}"
     st["hour_close"] = new[-1][4]          # last known price
     renko_dir = ha_dir = raw = 0
+    last_closed_c = None
+    gate_pct = rh_params(strategy)[4]
     for rec in rh_fold_hours(st, new):
+        old_pos = st["position"]
+        old_ref = st.get("gate_ref")
         renko_dir, ha_dir, raw, pos = rh_hour_step(strategy, st, rec)
         _JCTX.update(brick_value=(st["bricks"][-1] if st.get("bricks")
                                   else rec["c"]),
                      fast_dir=renko_dir, slow_dir=ha_dir)
         pending = st.get("pending", 0)
+        pending_exit = bool(st.get("pending_exit", False))
         if pending and pending != raw:
             st["pending"] = 0               # direction changed -> drop retry
             pending = 0
-        if (pending and pending == raw and raw != 0
-                and st["position"] == 0 and pos == st["position"]):
-            # A previous entry in this same direction was not confirmed.
-            # The flip gate blocks NEW direction changes, not the retry of
-            # the same one - retry it on this hour.
-            pos = raw
-        if pos != st["position"]:
+        if pending_exit and (raw != 0 or old_pos == 0 or strategy == "F"):
+            st["pending_exit"] = False
+            pending_exit = False
+        if pos == old_pos:
+            if pending_exit and raw == 0 and old_pos != 0 and strategy != "F":
+                pos = 0
+            elif pending and pending == raw and raw != 0 and old_pos != pending:
+                # A previous entry or reversal in this direction was not
+                # confirmed. The flip gate blocks NEW changes, not the
+                # retry of the same one - retry it on this hour.
+                pos = pending
+        if pos != old_pos:
             rh_act(strategy, symbol, names, st, pos, rec["c"])
+            if st["position"] != old_pos:
+                if gate_pct > 0:
+                    st["gate_ref"] = rec["c"]
+            else:
+                st["gate_ref"] = old_ref
+        last_closed_c = rec["c"]
     side = {0: "flat", 1: "holding LONG", -1: "holding SHORT"}[st["position"]]
     log(f"{tag}: {side}. renko {renko_dir:+d}  ha {ha_dir:+d}  "
         f"trades {st['trades']}")
+    return last_closed_c
 
 
 def _rh_fetch_history(symbol, days):
@@ -1687,7 +1714,7 @@ def warmup_rh(strategy, symbol, state):
 
     return dict(bricks=st["bricks"], anchor=st.get("anchor", 0.0),
                 direction=st.get("direction", 0), position=0, gate_ref=None,
-                pending=0, trades=0,
+                pending=0, pending_exit=False, trades=0,
                 hour_ohlc=st.get("hour_ohlc", [])[-RH_OHLC_KEEP:],
                 hour_bucket=st.get("hour_bucket"),
                 hour_open=st.get("hour_open", 0.0),
@@ -1696,7 +1723,7 @@ def warmup_rh(strategy, symbol, state):
                 hour_close=st.get("hour_close", 0.0),
                 hour_minutes=st.get("hour_minutes", 0),
                 hour_closes=st.get("hour_closes", []),
-                last_ms=last_ms, last_eval_ms=0, last_eval_hour=0.0)
+                last_ms=last_ms)
 
 
 def rh_selftest():
@@ -2061,9 +2088,10 @@ def main():
                         continue
                     st["last_ms"] = new[-1][0]
                     _SIG_CTX["state"], _SIG_CTX["hour"] = state, st.get("hour_bucket")
-                    run_strategy_rh(strategy, symbol, names, st, new)
-                    st["last_eval_ms"] = int(time.time() * 1000)
-                    st["last_eval_hour"] = st.get("hour_close", 0.0)
+                    evaluated_close = run_strategy_rh(strategy, symbol, names, st, new)
+                    if evaluated_close is not None:
+                        st["last_eval_ms"] = int(time.time() * 1000)
+                        st["last_eval_hour"] = evaluated_close
                     continue
                 new = klines(symbol, start_ms=st["last_ms"] + 60_000, limit=1000)
                 if not new:

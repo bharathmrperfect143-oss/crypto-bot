@@ -51,9 +51,19 @@ jobs:
             echo "nothing changed"
           else
             git commit -m "journal $(date -u '+%Y-%m-%d %H:%M')Z"
+            pushed=0
             for i in 1 2 3; do
-              git pull --rebase --autostash && git push && break
+              if git fetch origin "${GITHUB_REF_NAME}" \
+                 && git rebase "origin/${GITHUB_REF_NAME}" \
+                 && git push origin "HEAD:${GITHUB_REF_NAME}"; then
+                pushed=1; break
+              fi
+              git rebase --abort 2>/dev/null || true
               echo "push retry $i"
               sleep 5
             done
+            if [ "$pushed" != 1 ]; then
+              echo "::error::journal push failed after 3 tries"
+              exit 1
+            fi
           fi

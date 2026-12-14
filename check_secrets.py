@@ -55,7 +55,8 @@ def get_required_codes():
     for strategy, markets in bot.MARKETS.items():
         for symbol, names in markets.items():
             for code_name in names:
-                out.append((strategy, symbol, code_name))
+                if code_name:
+                    out.append((strategy, symbol, code_name))
     return out
 
 

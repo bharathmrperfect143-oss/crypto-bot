@@ -39,6 +39,23 @@ jobs:
           D_XRP_ENTER_LONG: ${{ secrets.D_XRP_ENTER_LONG }}
           D_XRP_ENTER_SHORT: ${{ secrets.D_XRP_ENTER_SHORT }}
           D_XRP_EXIT_ALL: ${{ secrets.D_XRP_EXIT_ALL }}
+          RH_SYMBOLS: SOLUSDT,XRPUSDT
+          E_SOL_ENTER_LONG: ${{ secrets.E_SOL_ENTER_LONG }}
+          E_SOL_ENTER_SHORT: ${{ secrets.E_SOL_ENTER_SHORT }}
+          E_SOL_EXIT_ALL: ${{ secrets.E_SOL_EXIT_ALL }}
+          F_SOL_ENTER_LONG: ${{ secrets.F_SOL_ENTER_LONG }}
+          F_SOL_ENTER_SHORT: ${{ secrets.F_SOL_ENTER_SHORT }}
+          G_SOL_ENTER_LONG: ${{ secrets.G_SOL_ENTER_LONG }}
+          G_SOL_ENTER_SHORT: ${{ secrets.G_SOL_ENTER_SHORT }}
+          G_SOL_EXIT_ALL: ${{ secrets.G_SOL_EXIT_ALL }}
+          E_XRP_ENTER_LONG: ${{ secrets.E_XRP_ENTER_LONG }}
+          E_XRP_ENTER_SHORT: ${{ secrets.E_XRP_ENTER_SHORT }}
+          E_XRP_EXIT_ALL: ${{ secrets.E_XRP_EXIT_ALL }}
+          F_XRP_ENTER_LONG: ${{ secrets.F_XRP_ENTER_LONG }}
+          F_XRP_ENTER_SHORT: ${{ secrets.F_XRP_ENTER_SHORT }}
+          G_XRP_ENTER_LONG: ${{ secrets.G_XRP_ENTER_LONG }}
+          G_XRP_ENTER_SHORT: ${{ secrets.G_XRP_ENTER_SHORT }}
+          G_XRP_EXIT_ALL: ${{ secrets.G_XRP_EXIT_ALL }}
         run: python check_secrets.py
 
       - name: 3commas api diagnostic

@@ -76,6 +76,12 @@ BOT_CONFIG = {
     "C:XRPUSDT": {"name_substr": "C-XRP",     "bot_id": None, "pair": "USDT_XRP"},
     "D:SOLUSDT": {"name_substr": "D-SOL",     "bot_id": None, "pair": "USDT_SOL"},
     "D:XRPUSDT": {"name_substr": "D-XRP",     "bot_id": None, "pair": "USDT_XRP"},
+    "E:SOLUSDT": {"name_substr": "E-SOL",     "bot_id": None, "pair": "USDT_SOL"},
+    "E:XRPUSDT": {"name_substr": "E-XRP",     "bot_id": None, "pair": "USDT_XRP"},
+    "F:SOLUSDT": {"name_substr": "F-SOL",     "bot_id": None, "pair": "USDT_SOL"},
+    "F:XRPUSDT": {"name_substr": "F-XRP",     "bot_id": None, "pair": "USDT_XRP"},
+    "G:SOLUSDT": {"name_substr": "G-SOL",     "bot_id": None, "pair": "USDT_SOL"},
+    "G:XRPUSDT": {"name_substr": "G-XRP",     "bot_id": None, "pair": "USDT_XRP"},
 }
 
 D_CONFIRM_N = 8

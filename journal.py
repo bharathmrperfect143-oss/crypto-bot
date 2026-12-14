@@ -511,6 +511,12 @@ BOT_NAME_TO_STRATEGY = {
     "C-XRP - TwoTF Vol": ("C", "XRPUSDT"),
     "D-SOL - SingleTF": ("D", "SOLUSDT"),
     "D-XRP - SingleTF": ("D", "XRPUSDT"),
+    "E-SOL - RenkoHA Combined": ("E", "SOLUSDT"),
+    "E-XRP - RenkoHA Combined": ("E", "XRPUSDT"),
+    "F-SOL - Renko SingleTF": ("F", "SOLUSDT"),
+    "F-XRP - Renko SingleTF": ("F", "XRPUSDT"),
+    "G-SOL - RenkoHA PerLeg": ("G", "SOLUSDT"),
+    "G-XRP - RenkoHA PerLeg": ("G", "XRPUSDT"),
 }
 
 
