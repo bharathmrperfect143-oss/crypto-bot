@@ -21197,3 +21197,38 @@
 2026-12-14 21:17:23 IST  D/XRPUSDT: 5 min, hour not complete yet, price 0.7751
 2026-12-14 21:17:23 IST  done
 2026-12-14 21:17:23 IST    STALENESS: OK - worst last_ms is 0.0h behind (threshold 1h, 8 strategies checked)
+2026-12-14 21:22:26 IST  ============================================================
+2026-12-14 21:28:26 IST    retry 1 after error: <urlopen error timed out>
+2026-12-14 21:34:29 IST    retry 2 after error: <urlopen error timed out>
+2026-12-14 21:40:33 IST  A/SOLUSDT: ERROR URLError: <urlopen error timed out>
+2026-12-14 21:46:33 IST    retry 1 after error: <urlopen error timed out>
+2026-12-14 21:52:36 IST    retry 2 after error: <urlopen error timed out>
+2026-12-14 21:58:40 IST  A/XRPUSDT: ERROR URLError: <urlopen error timed out>
+2026-12-14 22:04:40 IST    retry 1 after error: <urlopen error timed out>
+2026-12-14 22:10:44 IST    retry 2 after error: <urlopen error timed out>
+2026-12-14 22:16:47 IST  B/SOLUSDT: ERROR URLError: <urlopen error timed out>
+2026-12-14 22:22:47 IST    retry 1 after error: <urlopen error timed out>
+2026-12-14 22:28:51 IST    retry 2 after error: <urlopen error timed out>
+2026-12-14 22:34:54 IST  B/XRPUSDT: ERROR URLError: <urlopen error timed out>
+2026-12-14 22:40:55 IST    retry 1 after error: <urlopen error timed out>
+2026-12-14 22:46:58 IST    retry 2 after error: <urlopen error timed out>
+2026-12-14 22:53:02 IST  C/SOLUSDT: ERROR URLError: <urlopen error timed out>
+2026-12-14 22:59:02 IST    retry 1 after error: <urlopen error timed out>
+2026-12-14 23:05:05 IST    retry 2 after error: <urlopen error timed out>
+2026-12-14 23:11:09 IST  C/XRPUSDT: ERROR URLError: <urlopen error timed out>
+2026-12-14 23:17:09 IST    retry 1 after error: <urlopen error timed out>
+2026-12-14 23:23:13 IST    retry 2 after error: <urlopen error timed out>
+2026-12-14 23:29:16 IST  D/SOLUSDT: ERROR URLError: <urlopen error timed out>
+2026-12-14 23:35:16 IST    retry 1 after error: <urlopen error timed out>
+2026-12-14 23:41:20 IST    retry 2 after error: <urlopen error timed out>
+2026-12-14 23:47:23 IST  D/XRPUSDT: ERROR URLError: <urlopen error timed out>
+2026-12-14 23:47:23 IST  done
+2026-12-14 23:47:23 IST    STALENESS: FAIL - A:SOLUSDT has not been evaluated in 3.2h (threshold 3h). Data is current but this STRATEGY is not being evaluated.
+2026-12-14 23:47:23 IST    STALENESS: FAIL - A:XRPUSDT has not been evaluated in 3.2h (threshold 3h). Data is current but this STRATEGY is not being evaluated.
+2026-12-14 23:47:23 IST    STALENESS: FAIL - B:SOLUSDT has not been evaluated in 3.2h (threshold 3h). Data is current but this STRATEGY is not being evaluated.
+2026-12-14 23:47:23 IST    STALENESS: FAIL - B:XRPUSDT has not been evaluated in 3.2h (threshold 3h). Data is current but this STRATEGY is not being evaluated.
+2026-12-14 23:47:23 IST    STALENESS: FAIL - C:SOLUSDT has not been evaluated in 3.2h (threshold 3h). Data is current but this STRATEGY is not being evaluated.
+2026-12-14 23:47:23 IST    STALENESS: FAIL - C:XRPUSDT has not been evaluated in 3.2h (threshold 3h). Data is current but this STRATEGY is not being evaluated.
+2026-12-14 23:47:23 IST    STALENESS: FAIL - D:SOLUSDT has not been evaluated in 3.2h (threshold 3h). Data is current but this STRATEGY is not being evaluated.
+2026-12-14 23:47:23 IST    STALENESS: FAIL - D:XRPUSDT has not been evaluated in 3.2h (threshold 3h). Data is current but this STRATEGY is not being evaluated.
+2026-12-14 23:47:23 IST    This will trigger the Telegram alert via healthchecks.io.
