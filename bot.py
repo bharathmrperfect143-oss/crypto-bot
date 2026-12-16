@@ -3650,6 +3650,38 @@ def xs_build_execution_legs(diff):
     return exits + entries
 
 
+def xs_journal_signal(sym, leg_act, amount_usdt, ok, dry_run):
+    """Record one XS leg in trades_journal.csv (2026-12-16, his request:
+    every bot's signals must be on record before real-money testing).
+
+    - LIVE sends only: status "sent" (collector backfills P/L from 3Commas)
+      or "rejected" (webhook failed). DRY_RUN legs are NOT journaled so the
+      CSV never fills with rows that can never resolve.
+    - Never raises: a journal failure must not stop a trade.
+    - _JCTX is the A..I journal context (brick/fast/slow/vol). It is cleared
+      around the call so A..I values never leak onto an XS row, then put
+      back untouched.
+    """
+    if dry_run:
+        return None
+    try:
+        saved = dict(_JCTX)
+        _JCTX.clear()
+        try:
+            label = f"XS/{sym} {leg_act}"
+            if ok:
+                return journal_signal("XS", sym, label, amount_usdt, "sent",
+                                      "xs webhook ok")
+            return journal_signal("XS", sym, label, amount_usdt, "rejected",
+                                  "xs webhook failed")
+        finally:
+            _JCTX.clear()
+            _JCTX.update(saved)
+    except Exception as e:
+        log(f"  XS journal skipped: {type(e).__name__}: {e}")
+        return None
+
+
 def xs_execute_legs(legs, slot_ms, state, amount_usdt, dry_run=True, env=None, sender=None):
     src = os.environ if env is None else env
     post_fn = xs_post_wtalerts if sender is None else sender
@@ -3668,6 +3700,7 @@ def xs_execute_legs(legs, slot_ms, state, amount_usdt, dry_run=True, env=None, s
         sec_name = {"ENTER_LONG": el, "ENTER_SHORT": es, "EXIT_ALL": ex}[leg_act]
         code = "" if dry_run else str(src.get(sec_name, "")).strip()
         ok = post_fn(code, amount_usdt, f"XS/{sym} {leg_act}", dry_run=dry_run)
+        xs_journal_signal(sym, leg_act, amount_usdt, ok, dry_run)
         if not ok:
             all_ok = False
             continue

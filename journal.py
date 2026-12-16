@@ -26,7 +26,7 @@ update_signal(), which targets one specific row by signal_id.
 CSV SCHEMA (trades_journal.csv):
   signal_id            unique id: f"{unix_ts}_{strategy}_{symbol}_{action}"
   ts_signal_utc        ISO 8601 UTC timestamp of signal
-  strategy             "A".."I" (A-D live, E-I demo)
+  strategy             "A".."I" (A-D live, E-I demo) or "XS" (Engine 2)
   symbol               "SOLUSDT" or "XRPUSDT"
   action               "ENTER_LONG", "ENTER_SHORT", "EXIT_ALL"
   brick_value          current Renko brick price at signal time (float)
@@ -532,12 +532,42 @@ BOT_NAME_TO_STRATEGY = {
 }
 
 
+# 2026-12-16: Engine 2 (XS) uses ONE Signal Bot "XS-Top10" for all 10 coins,
+# so the coin is NOT in the bot name - it is in the deal's pair field. MUST
+# equal bot.XS_SYMBOLS (deliberate duplication: journal.py stays standalone).
+XS_SYMBOLS = (
+    "BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "ADAUSDT",
+    "DOGEUSDT", "LINKUSDT", "AVAXUSDT", "CRVUSDT", "SUSHIUSDT",
+)
+XS_BOT_PREFIX = "xs-"          # 3Commas Signal Bot name must start with "XS-"
+
+
+def _pair_to_symbol(pair):
+    """'USDT_SOL' / 'SOL_USDT' / 'SOL/USDT' -> 'SOLUSDT' (same rule as
+    reconcile_3commas.normalize_pair)."""
+    p = str(pair or "").upper().replace("_", "").replace("/", "").replace("-", "")
+    if not p:
+        return ""
+    for quote in ("USDT", "USDC", "BUSD", "USD"):
+        if p.startswith(quote) and len(p) > len(quote):
+            base = p[len(quote):]
+            if base and base != quote:
+                return f"{base}{quote}"
+    return p
+
+
 def _parse_bot_name(deal):
     sig_bot = deal.get("signalBot") or {}
     name = sig_bot.get("name", "") if isinstance(sig_bot, dict) else ""
     hit = BOT_NAME_TO_STRATEGY.get(name)
     if hit:
         return hit
+    # Engine 2: one bot for 10 coins -> symbol comes from the deal's pair.
+    if name.strip().lower().startswith(XS_BOT_PREFIX):
+        sym = _pair_to_symbol(deal.get("pair") or deal.get("market") or "")
+        if sym in XS_SYMBOLS:
+            return ("XS", sym)
+        return None
     # fallback: prefix match like reconcile (e.g. "A-SOL" in a renamed bot)
     low = name.lower()
     for full, info in BOT_NAME_TO_STRATEGY.items():

@@ -103,6 +103,27 @@ BOT_CONFIG = {
 CONFIRM_N_BY_STRATEGY = {"D": 8, "H": 8}
 D_CONFIRM_N = CONFIRM_N_BY_STRATEGY["D"]
 
+# --------------------------------------------------------------------------
+# Engine 2: XS 10-coin momentum (2026-12-16)
+# ONE Signal Bot "XS-Top10" trades all 10 pairs; its state lives in
+# state_xs.json (separate from state.json), so it is checked separately and
+# the A..I loop above stays untouched. MUST equal bot.XS_SYMBOLS /
+# bot.XS_STATE_FILE (same deliberate duplication as BOT_CONFIG).
+# Missing state_xs.json (XS still in DRY_RUN) is NOT a failure.
+# --------------------------------------------------------------------------
+XS_STATE_FILE = "state_xs.json"
+XS_BOT_SUBSTR = "xs-"          # 3Commas Signal Bot name must start with "XS-"
+XS_SYMBOLS = (
+    "BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "ADAUSDT",
+    "DOGEUSDT", "LINKUSDT", "AVAXUSDT", "CRVUSDT", "SUSHIUSDT",
+)
+XS_STALE_EVAL_HOURS = 3
+# The XS hourly check (rebalance / emergency SL) can send webhooks between
+# :00 and ~:05 UTC. A reconcile run inside that window may see 3Commas
+# already changed while the new state_xs.json commit is still in flight,
+# so XS mismatches there are logged WARN and re-checked, never failed.
+XS_SETTLE_MINUTES = 15
+
 
 def log(level, msg):
     line = (f"{datetime.now(IST).strftime('%Y-%m-%d %H:%M:%S')} IST  "
@@ -292,6 +313,81 @@ def extract_items(response):
     return []
 
 
+def is_xs_deal(deal):
+    """True when the live deal belongs to the Engine 2 XS Signal Bot."""
+    return XS_BOT_SUBSTR in get_bot_name(deal).lower()
+
+
+def reconcile_xs(state_xs, xs_deals, now_ms):
+    """Compare state_xs.json targets against live XS deals.
+
+    Returns (healthy, mismatches, starved, skipped_reason):
+      healthy          - number of XS symbols that match
+      mismatches       - list of (key, why) strings; key is "XS:<SYMBOL>"
+      starved          - list of (key, lag_h) when last_ts_ms is stale
+      skipped_reason   - str when the whole check was skipped, else None
+
+    Direction policy is the same as A..I: an UNKNOWN side (deal_side()==0)
+    is a WARN, never a FAIL. A missing / dry-run state file skips the check.
+    """
+    if not isinstance(state_xs, dict):
+        return (0, [], [], "state_xs.json unreadable")
+    if state_xs.get("dry_run") is not False:
+        # no real orders are being sent yet -> nothing to reconcile
+        return (0, [], [], "XS not live yet (dry_run)")
+
+    targets = state_xs.get("targets") or {}
+    deals_by_sym = {}
+    for d in xs_deals:
+        sym = normalize_pair(d.get("pair", "") or d.get("market", ""))
+        deals_by_sym.setdefault(sym, []).append(d)
+
+    mismatches = []
+    starved = []
+    healthy = 0
+
+    last_ts = state_xs.get("last_ts_ms")
+    if isinstance(last_ts, (int, float)):
+        lag_h = (now_ms - int(last_ts)) / 3_600_000.0
+        if lag_h > XS_STALE_EVAL_HOURS:
+            starved.append(("XS", lag_h))
+
+    for sym in XS_SYMBOLS:
+        try:
+            w = float(targets.get(sym, 0.0) or 0.0)
+        except (TypeError, ValueError):
+            w = 0.0
+        found = deals_by_sym.get(sym, [])
+        if w == 0.0:
+            if found:
+                mismatches.append(
+                    (f"XS:{sym}", f"bot flat but 3Commas has {len(found)} deal(s)"))
+            else:
+                healthy += 1
+            continue
+        if not found:
+            side = "LONG" if w > 0 else "SHORT"
+            mismatches.append(
+                (f"XS:{sym}", f"bot believes {side} but 3Commas has no position"))
+            continue
+        sides = [deal_side(d) for d in found]
+        known = [s for s in sides if s != 0]
+        want = 1 if w > 0 else -1
+        if known and max(set(known), key=known.count) != want:
+            bot_side = "LONG" if w > 0 else "SHORT"
+            thc_side = "LONG" if known[0] == 1 else "SHORT"
+            mismatches.append(
+                (f"XS:{sym}", f"direction mismatch: bot={bot_side}, 3Commas={thc_side}"))
+        else:
+            if not known:
+                log("WARN", f"  XS:{sym}: bot believes {'LONG' if w > 0 else 'SHORT'}, "
+                    f"3Commas has {len(found)} deal(s) but direction could not be "
+                    f"determined - not counted as a mismatch")
+            healthy += 1
+
+    return (healthy, mismatches, starved, None)
+
+
 def main():
     log("INFO", "starting reconciliation against 3Commas v2")
     log("INFO", f"using base URL: {API_BASE}")
@@ -336,7 +432,11 @@ def main():
 
     actual_by_key = {key: [] for key in BOT_CONFIG}
     unmatched = []
+    xs_deals = []
     for d in actual:
+        if is_xs_deal(d):
+            xs_deals.append(d)      # checked separately by reconcile_xs()
+            continue
         matched = False
         for key, cfg in BOT_CONFIG.items():
             if deal_matches_strategy(d, cfg):
@@ -452,7 +552,40 @@ def main():
                 and not st.get("streak_fired", False)):
             silent_stucks.append((key, st["streak_len"], confirm_n))
 
-    log("INFO", f"summary: healthy={healthy}, mismatches={len(mismatches)}, "
+    # ---- Engine 2 (XS) reconciliation: state_xs.json vs live deals --------
+    xs_healthy = 0
+    if not os.path.exists(XS_STATE_FILE):
+        log("INFO", "XS: state_xs.json not found - XS reconciliation skipped")
+    else:
+        state_xs = None
+        try:
+            with open(XS_STATE_FILE, encoding="utf-8") as f:
+                state_xs = json.load(f)
+        except Exception as e:
+            log("WARN", f"XS: state_xs.json unreadable ({type(e).__name__}: {e}) "
+                        "- XS reconciliation skipped")
+        if isinstance(state_xs, dict):
+            xs_healthy, xs_mismatches, xs_starved, xs_skip = reconcile_xs(
+                state_xs, xs_deals, now_ms)
+            if xs_skip:
+                log("INFO", f"XS: {xs_skip} - XS reconciliation skipped")
+            else:
+                in_settle = ((now_ms // 60_000) % 60) < XS_SETTLE_MINUTES
+                log("INFO", f"XS summary: healthy={xs_healthy}, "
+                    f"mismatches={len(xs_mismatches)}, "
+                    f"not-being-evaluated={len(xs_starved)}"
+                    + (" (hourly action window: XS mismatches are WARN only)"
+                       if in_settle and xs_mismatches else ""))
+                if xs_mismatches and in_settle:
+                    for key, why in xs_mismatches:
+                        log("WARN", f"  {key}: {why} - deferred: hourly XS "
+                                    f"action may still be in flight")
+                else:
+                    for key, why in xs_mismatches:
+                        mismatches.append((key, why, []))
+                starved.extend(xs_starved)
+
+    log("INFO", f"summary: healthy={healthy + xs_healthy}, mismatches={len(mismatches)}, "
         f"silent-stuck={len(silent_stucks)}, "
         f"not-being-evaluated={len(starved)}, skipped={skipped}")
 
@@ -488,7 +621,7 @@ def main():
     if silent_stucks or starved:
         return 1
 
-    log("OK", f"all {healthy} pair(s) in sync with 3Commas")
+    log("OK", f"all {healthy + xs_healthy} pair(s) in sync with 3Commas")
     return 0
 
 
