@@ -20,8 +20,28 @@ jobs:
         run: |
           m=$(date -u +%-M)
           if [ "$m" -lt 12 ]; then sleep $(( (12 - m) * 60 )); fi
+      # FIX 2026-12-16 (anomaly audit): check out the branch TIP at CHECKOUT
+      # time, not the event SHA frozen when the run was queued.
+      # actions/checkout@v4 without `ref:` checks out github.sha = the commit
+      # that triggered the run. For a run dispatched at :01 (and this job
+      # waits until :12 before checking out) that SHA is ~15 min old, so
+      # state.json - the bot's own view of its positions - was compared
+      # against a LIVE 3Commas account. That is exactly what produced the
+      # FALSE "bot flat but 3Commas has 1 deal(s)" FAIL on 16 Dec 2026
+      # 16:12Z (A/E/G had opened at 16:02Z; the run compared the 15:57Z
+      # state, which still had them flat).
+      # Same pattern as run.yml ("Sync to latest branch tip").
       - name: checkout repo
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Sync to latest branch tip
+        run: |
+          git fetch origin "${GITHUB_REF_NAME}"
+          git reset --hard "origin/${GITHUB_REF_NAME}"
+          echo "reconciling on $(git rev-parse --short HEAD)"
 
       - name: secrets check
         env:

@@ -449,9 +449,14 @@ def main():
     if unmatched:
         log("WARN", f"{len(unmatched)} strategy(ies) did not match any in BOT_CONFIG:")
         for d in unmatched[:5]:
+            # 2026-12-16 (anomaly audit): use get_bot_name(), not
+            # d.get("name") - the real v2 deal shape carries the bot name
+            # under signalBot.name, so the old lookup printed name='?'
+            # for EVERY deal and made these warnings useless.
             log("WARN", f"  keys={sorted(d.keys())}  "
-                f"name={d.get('name', d.get('bot_name', '?'))!r}  "
-                f"pair={d.get('pair', d.get('market', '?'))!r}")
+                f"name={get_bot_name(d)!r}  "
+                f"pair={d.get('pair', d.get('market', '?'))!r}  "
+                f"strategyId={d.get('strategyId', '?')!r}")
 
     mismatches = []
     silent_stucks = []
@@ -611,9 +616,19 @@ def main():
         for key, why, trades in mismatches:
             log("FAIL", f"  {key}: {why}")
             for t in trades[:3]:
-                log("FAIL", f"      name={t.get('name', t.get('bot_name', '?'))!r}  "
+                # 2026-12-16 (anomaly audit): same fix as the unmatched
+                # dump above - name='?' was printed for every real deal
+                # because the bot name lives in signalBot.name. The
+                # created/entered timestamps are what makes a mismatch
+                # diagnosable in ONE run (the stated goal of this tool):
+                # they show whether the deal is OLDER than the state the
+                # bot compared (stale checkout) or NEWER (real drift).
+                log("FAIL", f"      name={get_bot_name(t)!r}  "
                     f"pair={t.get('pair', t.get('market', '?'))!r}  "
-                    f"status={t.get('status', '?')!r}")
+                    f"status={t.get('status', '?')!r}  "
+                    f"created={t.get('createdAt') or t.get('created_at') or '?'}  "
+                    f"entered={t.get('enteredAt') or t.get('entered_at') or '?'}  "
+                    f"strategyId={t.get('strategyId', '?')!r}")
         return 1
 
     # Not-being-evaluated is a FAIL too, but reported only AFTER
