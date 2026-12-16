@@ -29144,3 +29144,30 @@
 2026-12-16 12:27:17 IST  I/XRPUSDT: flat. sig +0  trades 0  waiting +0
 2026-12-16 12:27:17 IST  done
 2026-12-16 12:27:17 IST    STALENESS: OK - worst last_ms is 0.0h behind (threshold 1h, 18 strategies checked)
+2026-12-16 12:32:56 IST  ============================================================
+2026-12-16 12:32:57 IST  A/SOLUSDT: flat. brick 55.8646  channel 54.3959 .. 124.2368
+2026-12-16 12:32:57 IST  A/XRPUSDT: flat. brick 0.7460  channel 0.7264 .. 1.6590
+2026-12-16 12:32:58 IST  B/SOLUSDT: holding SHORT. fast -1  slow -1  brick 55.6974  trades 5
+2026-12-16 12:32:58 IST  B/XRPUSDT: flat. fast -1  slow -1  brick 0.7430  trades 4
+2026-12-16 12:32:59 IST  C/SOLUSDT: holding SHORT. fast -1  slow -1  brick 55.6974  trades 5
+2026-12-16 12:32:59 IST  C/XRPUSDT: flat. fast -1  slow -1  brick 0.7430  trades 2
+2026-12-16 12:32:59 IST  D/SOLUSDT: holding SHORT. dir -1  brick 55.3669  trades 20  streak 63/8
+2026-12-16 12:33:00 IST  D/XRPUSDT: holding SHORT. dir -1  brick 0.7412  trades 24  streak 46/8
+2026-12-16 12:33:00 IST  E/SOLUSDT: flat. renko -1  ha +1  trades 1
+2026-12-16 12:33:01 IST  E/XRPUSDT: flat. renko -1  ha -1  trades 1
+2026-12-16 12:33:01 IST  F/SOLUSDT: holding SHORT. renko -1  ha +0  trades 1
+2026-12-16 12:33:01 IST  F/XRPUSDT: holding SHORT. renko -1  ha +0  trades 1
+2026-12-16 12:33:02 IST  G/SOLUSDT: flat. renko -1  ha +1  trades 1
+2026-12-16 12:33:02 IST  G/XRPUSDT: flat. renko -1  ha -1  trades 1
+2026-12-16 12:33:03 IST  H/SOLUSDT: flat(pre-first-entry). dir +1  brick 55.3669  trades 0  streak 0/8
+2026-12-16 12:33:03 IST  H/XRPUSDT: flat(pre-first-entry). dir -1  brick 0.7384  trades 0  streak 0/8
+2026-12-16 12:33:03 IST  I/SOLUSDT: SHORT entry at 55.3300 (ATR% 1.078, target 1.0x)
+2026-12-16 12:33:04 IST    SENT I/SOLUSDT ENTER-SHORT  amount=1000 USDT  (http 200)
+2026-12-16 12:33:05 IST    journal: funding unavailable for SOLUSDT (HTTPError)
+2026-12-16 12:33:08 IST  I/SOLUSDT: holding SHORT. sig -1  trades 1  waiting +0
+2026-12-16 12:33:08 IST  I/XRPUSDT: SHORT entry at 0.7391 (ATR% 0.951, target 1.0x)
+2026-12-16 12:33:09 IST    SENT I/XRPUSDT ENTER-SHORT  amount=1000 USDT  (http 200)
+2026-12-16 12:33:09 IST    journal: funding unavailable for XRPUSDT (HTTPError)
+2026-12-16 12:33:12 IST  I/XRPUSDT: holding SHORT. sig -1  trades 1  waiting +0
+2026-12-16 12:33:12 IST  done
+2026-12-16 12:33:12 IST    STALENESS: OK - worst last_ms is 0.0h behind (threshold 1h, 18 strategies checked)
