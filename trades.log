@@ -28829,3 +28829,77 @@
 2026-12-16 10:47:34 IST  check_secrets:     - I_XRP_ENTER_SHORT  (used by I/XRPUSDT)
 2026-12-16 10:47:34 IST  check_secrets:     - I_XRP_EXIT_ALL  (used by I/XRPUSDT)
 2026-12-16 10:47:34 IST  check_secrets: Bot will silently skip signals for these codes (no-op). Add them to GitHub Secrets (or Windows env vars) before deploying.
+2026-12-16 10:52:51 IST  ============================================================
+2026-12-16 10:52:51 IST  A/SOLUSDT: 5 min, hour not complete yet, price 56.0200
+2026-12-16 10:52:52 IST  A/XRPUSDT: 5 min, hour not complete yet, price 0.7481
+2026-12-16 10:52:52 IST  B/SOLUSDT: 5 min, hour not complete yet, price 56.0100
+2026-12-16 10:52:53 IST  B/XRPUSDT: 5 min, hour not complete yet, price 0.7481
+2026-12-16 10:52:53 IST  C/SOLUSDT: 5 min, hour not complete yet, price 56.0100
+2026-12-16 10:52:54 IST  C/XRPUSDT: 5 min, hour not complete yet, price 0.7481
+2026-12-16 10:52:54 IST  D/SOLUSDT: 5 min, hour not complete yet, price 56.0100
+2026-12-16 10:52:54 IST  D/XRPUSDT: 5 min, hour not complete yet, price 0.7481
+2026-12-16 10:52:55 IST  E/SOLUSDT: flat. renko +0  ha +0  trades 1
+2026-12-16 10:52:55 IST  E/XRPUSDT: flat. renko +0  ha +0  trades 1
+2026-12-16 10:52:56 IST  F/SOLUSDT: holding SHORT. renko +0  ha +0  trades 1
+2026-12-16 10:52:56 IST  F/XRPUSDT: holding SHORT. renko +0  ha +0  trades 1
+2026-12-16 10:52:57 IST  G/SOLUSDT: flat. renko +0  ha +0  trades 1
+2026-12-16 10:52:57 IST  G/XRPUSDT: flat. renko +0  ha +0  trades 1
+2026-12-16 10:52:57 IST  H/SOLUSDT: first run - pulling 900 days
+2026-12-16 10:53:43 IST      ...50,000 candles
+2026-12-16 10:54:28 IST      ...100,000 candles
+2026-12-16 10:55:15 IST      ...150,000 candles
+2026-12-16 10:56:01 IST      ...200,000 candles
+2026-12-16 10:56:48 IST      ...250,000 candles
+2026-12-16 10:57:34 IST      ...300,000 candles
+2026-12-16 10:58:19 IST      ...350,000 candles
+2026-12-16 10:59:05 IST      ...400,000 candles
+2026-12-16 10:59:51 IST      ...450,000 candles
+2026-12-16 11:00:39 IST      ...500,000 candles
+2026-12-16 11:01:25 IST      ...550,000 candles
+2026-12-16 11:02:11 IST      ...600,000 candles
+2026-12-16 11:02:57 IST      ...650,000 candles
+2026-12-16 11:03:42 IST      ...700,000 candles
+2026-12-16 11:04:29 IST      ...750,000 candles
+2026-12-16 11:05:15 IST      ...800,000 candles
+2026-12-16 11:06:01 IST      ...850,000 candles
+2026-12-16 11:06:47 IST      ...900,000 candles
+2026-12-16 11:07:33 IST      ...950,000 candles
+2026-12-16 11:08:18 IST      ...1,000,000 candles
+2026-12-16 11:09:05 IST      ...1,050,000 candles
+2026-12-16 11:09:51 IST      ...1,100,000 candles
+2026-12-16 11:10:38 IST      ...1,150,000 candles
+2026-12-16 11:11:23 IST      ...1,200,000 candles
+2026-12-16 11:12:09 IST      ...1,250,000 candles
+2026-12-16 11:12:52 IST  H/SOLUSDT: 1,296,000 minutes -> 21,600 hourly bars
+2026-12-16 11:12:52 IST  H/SOLUSDT: 1,428 bricks (box=1.8%)
+2026-12-16 11:12:52 IST  H/SOLUSDT: warm-up complete, starting FLAT
+2026-12-16 11:12:52 IST  H/XRPUSDT: first run - pulling 900 days
+2026-12-16 11:13:37 IST      ...50,000 candles
+2026-12-16 11:14:23 IST      ...100,000 candles
+2026-12-16 11:15:10 IST      ...150,000 candles
+2026-12-16 11:15:55 IST      ...200,000 candles
+2026-12-16 11:16:41 IST      ...250,000 candles
+2026-12-16 11:17:27 IST      ...300,000 candles
+2026-12-16 11:18:12 IST      ...350,000 candles
+2026-12-16 11:18:58 IST      ...400,000 candles
+2026-12-16 11:19:44 IST      ...450,000 candles
+2026-12-16 11:20:31 IST      ...500,000 candles
+2026-12-16 11:21:17 IST      ...550,000 candles
+2026-12-16 11:22:02 IST      ...600,000 candles
+2026-12-16 11:22:48 IST      ...650,000 candles
+2026-12-16 11:23:33 IST      ...700,000 candles
+2026-12-16 11:24:19 IST      ...750,000 candles
+2026-12-16 11:25:08 IST      ...800,000 candles
+2026-12-16 11:25:54 IST      ...850,000 candles
+2026-12-16 11:26:40 IST      ...900,000 candles
+2026-12-16 11:27:25 IST      ...950,000 candles
+2026-12-16 11:28:11 IST      ...1,000,000 candles
+2026-12-16 11:28:57 IST      ...1,050,000 candles
+2026-12-16 11:29:43 IST      ...1,100,000 candles
+2026-12-16 11:30:34 IST      ...1,150,000 candles
+2026-12-16 11:31:19 IST      ...1,200,000 candles
+2026-12-16 11:32:05 IST      ...1,250,000 candles
+2026-12-16 11:32:48 IST  H/XRPUSDT: 1,296,000 minutes -> 21,600 hourly bars
+2026-12-16 11:32:48 IST  H/XRPUSDT: 1,383 bricks (box=1.8%)
+2026-12-16 11:32:48 IST  H/XRPUSDT: warm-up complete, starting FLAT
+2026-12-16 11:32:48 IST  I/SOLUSDT: first run - pulling 200 days of 1m OHLC
