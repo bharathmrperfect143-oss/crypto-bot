@@ -21,6 +21,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       # FIX 2026-10-09: check out the branch TIP when the job starts, not the
       # event SHA frozen when the run was queued. Then re-sync explicitly, so a

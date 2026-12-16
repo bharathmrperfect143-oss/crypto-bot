@@ -809,20 +809,19 @@ class TestDeploymentWiring(unittest.TestCase):
         # check_secrets.py must keep gating this step (that gate is what
         # caught the original missing-webhook incident).
         self.assertIn("run: python check_secrets.py", text)
-        # H/I are downgraded to a warning while their demo Signal Bots do
-        # not exist, so a not-yet-created bot cannot switch off the A-G
-        # reconciliation this workflow exists for. The workflow carries a
-        # dated TODO to delete the line once the bots/secrets exist, so
-        # ABSENT is a valid end state - but a PRESENT line must be exactly
-        # H,I (a typo such as "H.1" would silently re-block A-G).
+        # All 4 H/I bots and 10 secrets exist live, so CHECK_SECRETS_WARN_STRATEGIES
+        # must stay removed and reconcile.yml must fail closed on missing secrets.
         warn = re.search(r"CHECK_SECRETS_WARN_STRATEGIES:\s*(\S+)", text)
-        if warn is not None:
-            warn_only = {
-                s.strip().upper() for s in warn.group(1).split(",") if s.strip()
-            }
-            self.assertEqual(
-                warn_only, {"H", "I"}, "reconcile.yml: unexpected warn-only list"
-            )
+        self.assertIsNone(
+            warn,
+            "reconcile.yml must not set CHECK_SECRETS_WARN_STRATEGIES once deployed",
+        )
+
+    def test_36_run_workflow_has_timeout(self):
+        text = read_workflow("run.yml")
+        m = re.search(r"timeout-minutes:\s*(\d+)", text)
+        self.assertIsNotNone(m, "run.yml must define timeout-minutes to avoid 6h hangs")
+        self.assertLessEqual(int(m.group(1)), 30)
 
     def test_32_reconcile_bot_config_covers_every_market_pair(self):
         import reconcile_3commas as R
@@ -962,6 +961,111 @@ class TestDeploymentWiring(unittest.TestCase):
                 os.environ.pop("CHECK_SECRETS_WARN_STRATEGIES", None)
             else:
                 os.environ["CHECK_SECRETS_WARN_STRATEGIES"] = saved_warn
+
+    def _run_warmup_parity_case(self, omit_last_closed_1h=False):
+        bars_all = make_series(n=1500, seed=77)
+        start_hour = 480_000
+        candles_all = minute_candles(bars_all, start_hour=start_hour)[:-1]
+        open_bucket = start_hour + 1498
+        cut_ts = open_bucket * 3_600_000 + 26 * 60_000
+        warm_1m = [c for c in candles_all if c[0] <= cut_ts]
+        cont_1m = [c for c in candles_all if c[0] > cut_ts]
+        tail_1m = warm_1m[-180:]
+        closed_end = open_bucket if omit_last_closed_1h else open_bucket + 1
+
+        raw_1h = []
+        for idx, (o, h, l, c) in enumerate(bars_all[:1499]):
+            b = start_hour + idx
+            if omit_last_closed_1h and b == open_bucket - 1:
+                continue
+            if b >= closed_end and b != open_bucket:
+                continue
+            if b == open_bucket:
+                o_cur = tail_1m[-27][1]
+                h_cur = max(x[2] for x in tail_1m[-27:])
+                l_cur = min(x[3] for x in tail_1m[-27:])
+                c_cur = tail_1m[-1][4]
+                raw_1h.append([b * 3_600_000, repr(o_cur), repr(h_cur), repr(l_cur), repr(c_cur)])
+            else:
+                raw_1h.append([b * 3_600_000, repr(o), repr(h), repr(l), repr(c)])
+        raw_tail_1m = [[ts, repr(o), repr(h), repr(l), repr(c)] for ts, o, h, l, c in tail_1m]
+
+        orig_get = bot.http_get
+        orig_log = bot.log
+        orig_cache = dict(bot._HISTORY_CACHE)
+        bot._HISTORY_CACHE.clear()
+        bot.log = lambda _msg: None
+        bot.http_get = lambda url, tries=3: raw_tail_1m if "interval=1m" in url else raw_1h
+        try:
+            st_h = bot.warmup_h(SYMBOL, {})
+            st_i = bot.warmup_i(SYMBOL, {})
+        finally:
+            bot.http_get = orig_get
+            bot.log = orig_log
+            bot._HISTORY_CACHE.clear()
+            bot._HISTORY_CACHE.update(orig_cache)
+        return bars_all, warm_1m, cont_1m, st_h, st_i
+
+    def test_40_warmup_h_hourly_matches_minute_reference(self):
+        for omit_seam in (False, True):
+            _bars, warm_1m, cont_1m, st_h, _st_i = self._run_warmup_parity_case(
+                omit_last_closed_1h=omit_seam
+            )
+            self.assertIsNotNone(st_h)
+            pairs_warm = [(c[0], c[4]) for c in warm_1m]
+            ref_seed = {}
+            ref_hourly = bot.to_hourly(pairs_warm, ref_seed)
+            ref_bricks, ref_anchor, ref_dir = bot.build_bricks(
+                ref_hourly, H_BOX, bot.REVERSAL
+            )
+            ref_frama = bot.frama_series(ref_bricks, H_FRAMA)
+            self.assertEqual(st_h["bricks"], ref_bricks[-bot.H_KEEP :])
+            self.assertEqual(st_h["anchor"], ref_anchor)
+            self.assertEqual(st_h["direction"], ref_dir)
+            self.assertEqual(st_h["frama"], {"prev": ref_frama[-1], "count": len(ref_bricks)})
+            self.assertEqual(st_h["hour_bucket"], ref_seed["hour_bucket"])
+            self.assertEqual(st_h["hour_close"], ref_seed["hour_close"])
+            self.assertEqual(st_h["last_ms"], warm_1m[-1][0])
+            pairs_cont = [(c[0], c[4]) for c in cont_1m]
+            ref_hourly_cont = bot.to_hourly(pairs_cont, ref_seed)
+            got_hourly_cont = bot.to_hourly(pairs_cont, st_h)
+            self.assertEqual(got_hourly_cont, ref_hourly_cont)
+            self.assertTrue(len(got_hourly_cont) >= 1)
+
+    def test_41_warmup_i_hourly_matches_minute_reference(self):
+        for omit_seam in (False, True):
+            _bars, warm_1m, cont_1m, _st_h, st_i = self._run_warmup_parity_case(
+                omit_last_closed_1h=omit_seam
+            )
+            self.assertIsNotNone(st_i)
+            ref = new_i_state()
+            ref_hours = list(bot.rh_fold_hours(ref, warm_1m))
+            ref.pop("hour_ohlc", None)
+            ref_bricks, ref_anchor, ref_dir = bot.build_bricks(
+                [r["c"] for r in ref_hours], I_BOX, bot.REVERSAL
+            )
+            for br in ref_bricks:
+                bot.tema_step(br, ref["tema"], I_TEMA)
+            ref_atr = None
+            for rec in ref_hours:
+                v = bot.atr_pct_step([rec["o"], rec["h"], rec["l"], rec["c"]], ref["atr"])
+                if v is not None:
+                    ref_atr = v
+            ref["last_atr_pct"] = ref_atr
+            ref["bricks"] = ref_bricks[-bot.I_KEEP :]
+            ref["anchor"] = ref_anchor
+            ref["direction"] = ref_dir
+            _, gap = bot.tema_alma_gap(ref["bricks"], I_TEMA, I_ALMA, ref["tema"])
+            ref["last_gap"] = gap
+            ref["last_ms"] = warm_1m[-1][0]
+
+            self.assertEqual(st_i, ref)
+            with Recorder():
+                c_got = bot.run_strategy_i(SYMBOL, I_NAMES, st_i, cont_1m)
+                c_ref = bot.run_strategy_i(SYMBOL, I_NAMES, ref, cont_1m)
+            self.assertIsNotNone(c_got)
+            self.assertEqual(c_got, c_ref)
+            self.assertEqual(st_i, ref)
 
 
 if __name__ == "__main__":

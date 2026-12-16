@@ -69,16 +69,6 @@ jobs:
           I_XRP_ENTER_LONG: ${{ secrets.I_XRP_ENTER_LONG }}
           I_XRP_ENTER_SHORT: ${{ secrets.I_XRP_ENTER_SHORT }}
           I_XRP_EXIT_ALL: ${{ secrets.I_XRP_EXIT_ALL }}
-          # ...but do NOT let the missing H/I codes fail this step yet.
-          # check_secrets.py still exits 1 by default (that contract is what
-          # makes it useful); this list only downgrades the named strategies
-          # to a loud warning, because their 4 demo Signal Bots do not exist
-          # yet and a hard exit-1 here would skip diag_3commas.py AND
-          # reconcile_3commas.py - i.e. it would switch off the A-G silent
-          # failure detection this workflow exists for.
-          # TODO 2026-12-16: delete this line once the H-SOL, H-XRP, I-SOL
-          # and I-XRP Signal Bots exist and their 10 secrets are set.
-          CHECK_SECRETS_WARN_STRATEGIES: H,I
         run: python check_secrets.py
 
       - name: 3commas api diagnostic

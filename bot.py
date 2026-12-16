@@ -2896,23 +2896,76 @@ def run_strategy_i(symbol, names, st, new):
     return last_closed_c
 
 
+def _hi_fetch_hourly_warmup(symbol, days):
+    """Fetch completed 1h OHLC bars over `days` plus trailing 1m candles for
+    the live open hour. H and I compute bricks/indicators strictly on completed
+    hourly bars, so ~5-22 hourly calls replace 288-1,296 minute-by-minute
+    requests (~5s total vs ~30m) while preserving identical open-hour state."""
+    cache_key = ("1h_warm", symbol, days)
+    if cache_key in _HISTORY_CACHE:
+        return _HISTORY_CACHE[cache_key]
+    now_ms = int(time.time() * 1000)
+    cursor = now_ms - days * 86_400_000
+    by_bucket = {}
+    while cursor < now_ms:
+        url = (
+            "https://data-api.binance.vision/api/v3/klines"
+            f"?symbol={symbol}&interval=1h&limit=1000&startTime={cursor}"
+        )
+        raw = http_get(url)
+        if not raw:
+            break
+        for k in raw:
+            ts = int(k[0])
+            b = ts // HOUR_MS
+            by_bucket[b] = {
+                "bucket": b,
+                "o": float(k[1]),
+                "h": float(k[2]),
+                "l": float(k[3]),
+                "c": float(k[4]),
+            }
+        nxt = int(raw[-1][0]) + HOUR_MS
+        if len(raw) < 1000 or nxt <= cursor:
+            break
+        cursor = nxt
+        time.sleep(0.15)
+    tail = klines_ohlc(symbol, limit=180)
+    if not tail:
+        return [], [], 0
+    last_ms = tail[-1][0]
+    cur_bucket = last_ms // HOUR_MS
+    tail_st = {"hour_bucket": None, "hour_closes": [], "hour_ohlc": []}
+    for rec in rh_fold_hours(tail_st, tail):
+        b = rec["bucket"]
+        if b < cur_bucket and b not in by_bucket:
+            by_bucket[b] = {
+                "bucket": b,
+                "o": rec["o"],
+                "h": rec["h"],
+                "l": rec["l"],
+                "c": rec["c"],
+            }
+    hours = [by_bucket[b] for b in sorted(by_bucket) if b < cur_bucket]
+    open_tail = [row for row in tail if row[0] // HOUR_MS == cur_bucket]
+    res = (hours, open_tail, last_ms)
+    _HISTORY_CACHE[cache_key] = res
+    return res
+
+
 def warmup_h(symbol, state):
-    """Strategy H warm-up: WARMUP_DAYS of minute closes -> hourly closes ->
-    Renko bricks + the FULL FRAMA series, so the carried (prev, count)
-    continues the exact recursion. Starts FLAT; never trades."""
-    if symbol in _HISTORY_CACHE:
-        pairs, last_ms = _HISTORY_CACHE[symbol]
-        log(f"H/{symbol}: reusing the history already downloaded")
-    else:
-        log(f"H/{symbol}: first run - pulling {WARMUP_DAYS} days")
-        pairs, last_ms = fetch_history(symbol, WARMUP_DAYS)
-        _HISTORY_CACHE[symbol] = (pairs, last_ms)
-    if len(pairs) < 10000:
-        log(f"H/{symbol}: only {len(pairs)} candles, aborting")
+    """Strategy H warm-up: WARMUP_DAYS of hourly closes -> Renko bricks +
+    the FULL FRAMA series, so the carried (prev, count) continues the exact
+    recursion, plus the live open-hour bucket/close. Starts FLAT; never trades."""
+    log(f"H/{symbol}: first run - pulling {WARMUP_DAYS} days (1h + open 1m)")
+    hours, open_tail, last_ms = _hi_fetch_hourly_warmup(symbol, WARMUP_DAYS)
+    if len(hours) < 200 or not open_tail:
+        log(f"H/{symbol}: only {len(hours)} hourly bars, aborting")
         return None
-    st_seed = {}
-    hourly = to_hourly(pairs, st_seed)
-    log(f"H/{symbol}: {len(pairs):,} minutes -> {len(hourly):,} hourly bars")
+    hourly = [rec["c"] for rec in hours]
+    hour_bucket = open_tail[-1][0] // HOUR_MS
+    hour_close = open_tail[-1][4]
+    log(f"H/{symbol}: {len(hourly):,} hourly bars")
     bricks, anchor, d = build_bricks(hourly, H_BOX_PCT, REVERSAL)
     log(f"H/{symbol}: {len(bricks):,} bricks (box={H_BOX_PCT}%)")
     if len(bricks) <= H_WARM:
@@ -2931,18 +2984,18 @@ def warmup_h(symbol, state):
         streak_len=0,
         streak_fired=False,
         frama=fs,
-        hour_bucket=st_seed["hour_bucket"],
-        hour_close=st_seed["hour_close"],
+        hour_bucket=hour_bucket,
+        hour_close=hour_close,
     )
 
 
 def warmup_i(symbol, state):
-    """Strategy I warm-up: RH_WARMUP_DAYS of 1m OHLC -> completed hourly
-    bars, Renko bricks, and the ATR + TEMA + gap state rolled forward, so
+    """Strategy I warm-up: RH_WARMUP_DAYS of hourly OHLC + trailing open 1m
+    candles -> Renko bricks and the ATR + TEMA + gap state rolled forward, so
     the state machine resumes on restart. Starts FLAT; never trades."""
-    log(f"I/{symbol}: first run - pulling {RH_WARMUP_DAYS} days of 1m OHLC")
-    candles, last_ms = _rh_fetch_history(symbol, RH_WARMUP_DAYS)
-    if not candles:
+    log(f"I/{symbol}: first run - pulling {RH_WARMUP_DAYS} days (1h + open 1m)")
+    hours, open_tail, last_ms = _hi_fetch_hourly_warmup(symbol, RH_WARMUP_DAYS)
+    if not hours or not open_tail:
         log(f"I/{symbol}: no candles fetched - warm-up failed")
         return None
     st = {
@@ -2962,15 +3015,12 @@ def warmup_i(symbol, state):
         "hour_bucket": None,
         "hour_closes": [],
     }
-    hours = list(rh_fold_hours(st, candles))
+    list(rh_fold_hours(st, open_tail))
     st.pop("hour_ohlc", None)
-    n_minutes = len(candles)
-    del candles
-    gc.collect()
     hourly_closes = [rec["c"] for rec in hours]
     bricks, anchor, d = build_bricks(hourly_closes, I_BOX_PCT, REVERSAL)
     log(
-        f"I/{symbol}: {n_minutes:,} minutes -> {len(hours):,} hourly bars -> "
+        f"I/{symbol}: {len(hours):,} hourly bars -> "
         f"{len(bricks):,} bricks (box={I_BOX_PCT}%)"
     )
     if len(bricks) <= I_WARM:
@@ -2984,8 +3034,6 @@ def warmup_i(symbol, state):
         if v is not None:
             last_atr = v
     st["last_atr_pct"] = last_atr
-    del hours, hourly_closes
-    gc.collect()
     st["bricks"] = bricks[-I_KEEP:]
     st["anchor"] = anchor
     st["direction"] = d
