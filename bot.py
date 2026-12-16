@@ -3349,7 +3349,14 @@ XS_LOOKBACK_H = 720
 XS_REBAL_H = 24
 XS_REBAL_PHASE_H = 1  # 01:00Z UTC daily boundary (matches research t=721 + 24*k)
 XS_TOP_K = 3
-XS_BTC_SMA_BARS = 1200
+# Regime gate (2026-12-16, 1680-config MA sweep): BTC WMA(720) > TEMA(3600)
+# -> BULL_LONG_TOP3, else BEAR_SHORT_BOT3. Flat while BTC history < warm-up.
+XS_BTC_FAST_MA = "wma"
+XS_BTC_FAST_BARS = 720
+XS_BTC_SLOW_MA = "tema"
+XS_BTC_SLOW_BARS = 3600
+XS_BTC_WARMUP_BARS = max(XS_BTC_FAST_BARS, XS_BTC_SLOW_BARS)
+XS_BTC_HISTORY_BARS = 21600  # 900d for TEMA(3600) seed convergence (0 parity mismatches vs research)
 XS_HISTORY_BARS = 1300
 XS_HOUR_MS = 3_600_000
 XS_STALE_MAX_H = 4
@@ -3533,12 +3540,19 @@ def xs_fetch_1h_history(symbol, total_bars=XS_HISTORY_BARS):
     return by_ts
 
 
-def xs_align_closes_to_grid(ts_maps_by_sym, end_ts_ms, total_bars=XS_HISTORY_BARS):
-    grid = [end_ts_ms - (total_bars - 1 - i) * XS_HOUR_MS for i in range(total_bars)]
+def xs_align_closes_to_grid(ts_maps_by_sym, end_ts_ms, total_bars=None):
     aligned = {}
+    grid = None
     for s in XS_SYMBOLS:
+        tb = (
+            total_bars
+            if total_bars is not None
+            else (XS_BTC_HISTORY_BARS if s == "BTCUSDT" else XS_HISTORY_BARS)
+        )
+        g = [end_ts_ms - (tb - 1 - i) * XS_HOUR_MS for i in range(tb)]
         mp = ts_maps_by_sym.get(s, {})
-        aligned[s] = [mp.get(t, float("nan")) for t in grid]
+        aligned[s] = [mp.get(t, float("nan")) for t in g]
+        grid = g
     return aligned, grid
 
 
@@ -3565,15 +3579,57 @@ def xs_voladj_score(closes, lookback=XS_LOOKBACK_H):
     return float(ret / vol)
 
 
+def xs_wma_last(closes, bars=XS_BTC_FAST_BARS):
+    if len(closes) < bars:
+        return float("nan")
+    seg = closes[-bars:]
+    num = 0.0
+    den = 0.0
+    for i, v in enumerate(seg):
+        x = float(v)
+        if not (math.isfinite(x) and x > 0.0):
+            return float("nan")
+        w = i + 1.0
+        num += w * x
+        den += w
+    return num / den
+
+
+def xs_tema_last(closes, bars=XS_BTC_SLOW_BARS):
+    if len(closes) < bars:
+        return float("nan")
+    a = 2.0 / (bars + 1.0)
+    b = 1.0 - a
+    e1 = None
+    e2 = 0.0
+    e3 = 0.0
+    for v in closes:
+        x = float(v)
+        if not (math.isfinite(x) and x > 0.0):
+            continue
+        if e1 is None:
+            e1 = e2 = e3 = x
+        else:
+            e1 = a * x + b * e1
+            e2 = a * e1 + b * e2
+            e3 = a * e2 + b * e3
+    if e1 is None:
+        return float("nan")
+    return 3.0 * e1 - 3.0 * e2 + e3
+
+
 def xs_compute_target_weights(closes_by_sym):
     btc_raw = closes_by_sym.get("BTCUSDT", [])
-    if len(btc_raw) < XS_BTC_SMA_BARS:
+    if len(btc_raw) < XS_BTC_WARMUP_BARS:
         return {s: 0.0 for s in XS_SYMBOLS}, "insufficient_btc_history"
-    btc_seg = [float(x) for x in btc_raw[-XS_BTC_SMA_BARS:]]
+    btc_seg = [float(x) for x in btc_raw[-XS_BTC_WARMUP_BARS:]]
     if any(not math.isfinite(x) or x <= 0.0 for x in btc_seg):
         return {s: 0.0 for s in XS_SYMBOLS}, "insufficient_btc_history"
-    sma = sum(btc_seg) / XS_BTC_SMA_BARS
-    btc_up = btc_seg[-1] > sma
+    fast_val = xs_wma_last(btc_raw, XS_BTC_FAST_BARS)
+    slow_val = xs_tema_last(btc_raw, XS_BTC_SLOW_BARS)
+    if not (math.isfinite(fast_val) and math.isfinite(slow_val)):
+        return {s: 0.0 for s in XS_SYMBOLS}, "insufficient_btc_history"
+    btc_up = fast_val > slow_val
 
     scores = {}
     for s in XS_SYMBOLS:
@@ -3884,7 +3940,10 @@ def xs_run_once(
             if idx > 0:
                 time.sleep(0.05)
             try:
-                mp = xs_fetch_1h_history(s, XS_HISTORY_BARS)
+                bars_for_sym = (
+                    XS_BTC_HISTORY_BARS if s == "BTCUSDT" else XS_HISTORY_BARS
+                )
+                mp = xs_fetch_1h_history(s, bars_for_sym)
                 ts_maps[s] = mp
                 if s == "BTCUSDT" and mp:
                     btc_max_ts = max(mp)
@@ -3909,7 +3968,7 @@ def xs_run_once(
             return 1
 
         latest_ts = btc_max_ts
-        closes_by_sym, _ = xs_align_closes_to_grid(ts_maps, latest_ts, XS_HISTORY_BARS)
+        closes_by_sym, _ = xs_align_closes_to_grid(ts_maps, latest_ts)
         ts_str = datetime.fromtimestamp(latest_ts / 1000, tz=timezone.utc).strftime("%Y-%m-%d %H:%MZ")
 
         if not xs_should_rebalance(state, latest_ts, force=force_reb):
@@ -4046,21 +4105,29 @@ def xs_selftest():
             series.append(px)
         closes[s] = series
 
-    closes["BTCUSDT"] = [100.0] * (XS_BTC_SMA_BARS - 1) + [120.0]
+    closes["BTCUSDT"] = [100.0] * (XS_BTC_HISTORY_BARS - 1) + [200.0]
     w_bull, reg_bull = xs_compute_target_weights(closes)
     assert reg_bull == "BULL_LONG_TOP3", reg_bull
     assert sum(1 for v in w_bull.values() if v == 1.0) == XS_TOP_K
 
-    closes["BTCUSDT"] = [120.0] * (XS_BTC_SMA_BARS - 1) + [100.0]
+    closes["BTCUSDT"] = [100.0] * (XS_BTC_HISTORY_BARS - 1) + [50.0]
     w_bear, reg_bear = xs_compute_target_weights(closes)
     assert reg_bear == "BEAR_SHORT_BOT3", reg_bear
     assert sum(1 for v in w_bear.values() if v == -1.0) == XS_TOP_K
 
     closes_nan = dict(closes)
-    closes_nan["BTCUSDT"] = [100.0] * (XS_HISTORY_BARS - 10) + [float("nan")] + [120.0] * 9
+    closes_nan["BTCUSDT"] = (
+        [100.0] * (XS_BTC_WARMUP_BARS - 10) + [float("nan")] + [120.0] * 9
+    )
     w_nan, reg_nan = xs_compute_target_weights(closes_nan)
     assert reg_nan == "insufficient_btc_history", reg_nan
     assert all(v == 0.0 for v in w_nan.values())
+
+    closes_short = dict(closes)
+    closes_short["BTCUSDT"] = [100.0] * (XS_BTC_WARMUP_BARS - 2) + [120.0]
+    w_short, reg_short = xs_compute_target_weights(closes_short)
+    assert reg_short == "insufficient_btc_history", reg_short
+    assert all(v == 0.0 for v in w_short.values())
 
     assert xs_should_rebalance({"last_rebal_ms": None}, 100 * XS_HOUR_MS) is True
     assert xs_should_rebalance({"last_rebal_ms": 100 * XS_HOUR_MS}, 123 * XS_HOUR_MS) is False
@@ -4085,7 +4152,7 @@ def xs_selftest():
         0.10,
     )
     assert sl_legs == [("BTCUSDT", "EXIT_ALL", 0.0), ("ETHUSDT", "EXIT_ALL", 0.0)], sl_legs
-    print("XS_SELFTEST OK 8/8")
+    print("XS_SELFTEST OK 9/9")
     return 0
 
 
