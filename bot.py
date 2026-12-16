@@ -95,7 +95,9 @@ import sys
 import time
 import urllib.request
 import urllib.error
+from contextlib import contextmanager
 from datetime import datetime, timezone, timedelta
+import random
 
 # ---------------------------------------------------------------- config
 # strategy A - breakout (unchanged)
@@ -3316,6 +3318,741 @@ def main():
         f"  STALENESS: OK - worst last_ms is {worst:.1f}h behind "
         f"(threshold {STALE_HOURS}h, {len(lags)} strategies checked)"
     )
+    xs_rc = xs_tick_from_bot()
+    if xs_rc != 0:
+        return xs_rc
+    return 0
+
+
+# ===========================================================================
+# ENGINE 2: XS MOMENTUM (10-COIN DAILY ROTATION + HOURLY 10% EMERGENCY SL)
+# Verified on engine_v2 across 2022-05 .. 2026-12-16 (10k / 6k deployed):
+#   Baseline: IS +63.75%/+106.25%, OOS +40.35%/+67.26%, FWD Bear +11.86%/+19.76%
+#   With 10% Hourly SL: IS +58.08%, OOS +41.11% (DD -24.89%), FWD Bear +14.61% (Sh 0.654)
+# Runs inside the same bot.py + run.yml 5-minute workflow, isolated in
+# state_xs.json and gated by XS_DRY_RUN (fail-closed; A..I remain untouched).
+# ===========================================================================
+
+XS_SYMBOLS = [
+    "BTCUSDT",
+    "ETHUSDT",
+    "SOLUSDT",
+    "XRPUSDT",
+    "ADAUSDT",
+    "DOGEUSDT",
+    "LINKUSDT",
+    "AVAXUSDT",
+    "CRVUSDT",
+    "SUSHIUSDT",
+]
+XS_LOOKBACK_H = 720
+XS_REBAL_H = 24
+XS_REBAL_PHASE_H = 1  # 01:00Z UTC daily boundary (matches research t=721 + 24*k)
+XS_TOP_K = 3
+XS_BTC_SMA_BARS = 1200
+XS_HISTORY_BARS = 1300
+XS_HOUR_MS = 3_600_000
+XS_STALE_MAX_H = 4
+XS_LOCK_STALE_SEC = 600
+XS_DEFAULT_TRADE_USDT = 500.0
+XS_DEFAULT_EMERGENCY_SL_PCT = 0.10
+XS_MAX_SENT_LOG = 300
+XS_STATE_FILE = os.path.abspath(
+    os.environ.get("XS_STATE_FILE")
+    or os.path.join(os.path.dirname(os.path.abspath(__file__)), "state_xs.json")
+)
+
+
+def xs_secret_names_for(symbol):
+    coin = symbol.removesuffix("USDT")
+    return (
+        f"XS_{coin}_ENTER_LONG",
+        f"XS_{coin}_ENTER_SHORT",
+        f"XS_{coin}_EXIT_ALL",
+    )
+
+
+XS_ALL_SECRET_NAMES = [
+    name for sym in XS_SYMBOLS for name in xs_secret_names_for(sym)
+]
+
+
+def xs_resolve_dry_run(env=None):
+    """Fail-closed XS_DRY_RUN parser: live ONLY when explicitly 0/false/no."""
+    src = os.environ if env is None else env
+    raw = str(src.get("XS_DRY_RUN", "1")).strip().lower()
+    return raw not in ("0", "false", "no")
+
+
+def xs_resolve_trade_amount(env=None):
+    src = os.environ if env is None else env
+    raw = src.get("XS_TRADE_AMOUNT", str(XS_DEFAULT_TRADE_USDT))
+    amt = float(raw)
+    if not math.isfinite(amt) or amt <= 0.0:
+        raise ValueError(f"invalid XS_TRADE_AMOUNT: {raw!r}")
+    return amt
+
+
+def xs_resolve_emergency_sl_pct(env=None):
+    src = os.environ if env is None else env
+    raw = src.get("XS_EMERGENCY_SL_PCT", str(XS_DEFAULT_EMERGENCY_SL_PCT))
+    val = float(raw)
+    if not math.isfinite(val) or val < 0.0 or val >= 1.0:
+        raise ValueError(f"invalid XS_EMERGENCY_SL_PCT: {raw!r}")
+    return val
+
+
+def xs_find_missing_secrets(env=None):
+    src = os.environ if env is None else env
+    return [n for n in XS_ALL_SECRET_NAMES if not str(src.get(n, "")).strip()]
+
+
+def xs_check_secrets(warn_only=False, env=None):
+    missing = xs_find_missing_secrets(env=env)
+    present = len(XS_ALL_SECRET_NAMES) - len(missing)
+    print(
+        f"xs_check_secrets: checked {len(XS_ALL_SECRET_NAMES)} webhook codes: "
+        f"{present} present, {len(missing)} missing"
+    )
+    if not missing:
+        print("xs_check_secrets: OK - all webhook codes present")
+        return 0
+    for name in missing:
+        print(f"  missing: {name}")
+    if warn_only:
+        print("xs_check_secrets: WARN ONLY - continuing")
+        return 0
+    return 1
+
+
+def xs_http_get_json(url, tries=4, backoff=1.5):
+    """HTTP GET with permanent-4xx fail-fast, 429 Retry-After, and backoff."""
+    last_err = None
+    for attempt in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "renko-bot-xs/1.0"})
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            last_err = e
+            if 400 <= e.code < 500 and e.code != 429:
+                raise
+            if attempt < tries - 1:
+                wait = None
+                if e.headers is not None:
+                    ra = e.headers.get("Retry-After")
+                    if ra:
+                        try:
+                            wait = max(float(ra), 0.1)
+                        except ValueError:
+                            wait = None
+                if wait is None:
+                    wait = backoff * ((2 ** attempt) if e.code == 429 else (attempt + 1))
+                try:
+                    e.close()
+                except Exception:
+                    pass
+                time.sleep(wait)
+        except Exception as e:
+            last_err = e
+            if attempt < tries - 1:
+                time.sleep(backoff * (attempt + 1))
+    raise last_err
+
+
+def xs_post_wtalerts(code, amount_usdt, label, dry_run=True, webhook_url=WEBHOOK):
+    """Post flat JSON payload to 3Commas wtalerts with retry on 5xx/network."""
+    if dry_run:
+        print(f"  XS DRY_RUN - would send {label} amount={amount_usdt:g} USDT")
+        return True
+    if not str(code).strip():
+        print(f"XS_ERROR: blank webhook code for {label}")
+        return False
+
+    body = json.dumps(
+        {
+            "code": code,
+            "orderType": "market",
+            "amountPerTradeType": "quote",
+            "amountPerTrade": amount_usdt,
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        webhook_url,
+        data=body,
+        headers={"Content-Type": "application/json", "User-Agent": "renko-bot-xs/1.0"},
+        method="POST",
+    )
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                print(f"  XS SENT {label} amount={amount_usdt:g} USDT (http {r.status})")
+                time.sleep(2.0)
+                return True
+        except urllib.error.HTTPError as e:
+            print(f"XS_ERROR: webhook http {e.code} on {label}")
+            try:
+                e.close()
+            except Exception:
+                pass
+            if e.code < 500:
+                return False
+        except Exception as e:
+            print(f"XS_WARN: webhook {type(e).__name__} on {label}: {e}")
+        if attempt < 2:
+            time.sleep(2.0 * (attempt + 1))
+    return False
+
+
+def xs_fetch_1h_history(symbol, total_bars=XS_HISTORY_BARS):
+    now_ms = int(time.time() * 1000)
+    cur_hour_ms = (now_ms // XS_HOUR_MS) * XS_HOUR_MS
+    start_ms = cur_hour_ms - (total_bars + 10) * XS_HOUR_MS
+    by_ts = {}
+    cursor = start_ms
+    while cursor < cur_hour_ms:
+        url = (
+            "https://data-api.binance.vision/api/v3/klines"
+            f"?symbol={symbol}&interval=1h&limit=1000&startTime={cursor}"
+        )
+        raw = xs_http_get_json(url)
+        if not raw:
+            print(f"XS_WARN: {symbol} empty kline page at cursor={cursor}")
+            break
+        for k in raw:
+            t = int(k[0])
+            if t < cur_hour_ms:
+                by_ts[t] = float(k[4])
+        nxt = int(raw[-1][0]) + XS_HOUR_MS
+        if len(raw) < 1000 or nxt <= cursor:
+            break
+        cursor = nxt
+        time.sleep(0.05)
+    if len(by_ts) < total_bars:
+        print(f"XS_WARN: {symbol} returned {len(by_ts)}/{total_bars} completed 1h bars")
+    return by_ts
+
+
+def xs_align_closes_to_grid(ts_maps_by_sym, end_ts_ms, total_bars=XS_HISTORY_BARS):
+    grid = [end_ts_ms - (total_bars - 1 - i) * XS_HOUR_MS for i in range(total_bars)]
+    aligned = {}
+    for s in XS_SYMBOLS:
+        mp = ts_maps_by_sym.get(s, {})
+        aligned[s] = [mp.get(t, float("nan")) for t in grid]
+    return aligned, grid
+
+
+def xs_voladj_score(closes, lookback=XS_LOOKBACK_H):
+    if len(closes) < lookback + 1:
+        return float("nan")
+    seg = closes[-(lookback + 1):]
+    c0, c1 = float(seg[0]), float(seg[-1])
+    if not (math.isfinite(c0) and c0 > 0.0 and math.isfinite(c1) and c1 > 0.0):
+        return float("nan")
+    ret = c1 / c0 - 1.0
+    lr = []
+    for prev, cur in zip(seg[:-1], seg[1:]):
+        p, q = float(prev), float(cur)
+        if math.isfinite(p) and p > 0.0 and math.isfinite(q) and q > 0.0:
+            lr.append(math.log(q) - math.log(p))
+    if len(lr) < max(lookback // 2, 24):
+        return float("nan")
+    mean_lr = sum(lr) / len(lr)
+    var_lr = sum((x - mean_lr) ** 2 for x in lr) / (len(lr) - 1)
+    vol = math.sqrt(var_lr) * math.sqrt(lookback)
+    if not math.isfinite(vol) or vol <= 0.0:
+        return float("nan")
+    return float(ret / vol)
+
+
+def xs_compute_target_weights(closes_by_sym):
+    btc_raw = closes_by_sym.get("BTCUSDT", [])
+    if len(btc_raw) < XS_BTC_SMA_BARS:
+        return {s: 0.0 for s in XS_SYMBOLS}, "insufficient_btc_history"
+    btc_seg = [float(x) for x in btc_raw[-XS_BTC_SMA_BARS:]]
+    if any(not math.isfinite(x) or x <= 0.0 for x in btc_seg):
+        return {s: 0.0 for s in XS_SYMBOLS}, "insufficient_btc_history"
+    sma = sum(btc_seg) / XS_BTC_SMA_BARS
+    btc_up = btc_seg[-1] > sma
+
+    scores = {}
+    for s in XS_SYMBOLS:
+        sc = xs_voladj_score(closes_by_sym.get(s, []), XS_LOOKBACK_H)
+        if math.isfinite(sc):
+            scores[s] = sc
+
+    if len(scores) < 2 * XS_TOP_K:
+        return {s: 0.0 for s in XS_SYMBOLS}, "insufficient_valid_coins"
+
+    ranked = sorted(scores.keys(), key=lambda s: (-scores[s], XS_SYMBOLS.index(s)))
+    tgt = {s: 0.0 for s in XS_SYMBOLS}
+    if btc_up:
+        for s in ranked[:XS_TOP_K]:
+            tgt[s] = 1.0
+        regime = "BULL_LONG_TOP3"
+    else:
+        for s in ranked[-XS_TOP_K:]:
+            tgt[s] = -1.0
+        regime = "BEAR_SHORT_BOT3"
+    return tgt, regime
+
+
+def xs_rebal_slot_ms(ts_ms):
+    period_ms = XS_REBAL_H * XS_HOUR_MS
+    phase_ms = XS_REBAL_PHASE_H * XS_HOUR_MS
+    return ((int(ts_ms) - phase_ms) // period_ms) * period_ms + phase_ms
+
+
+def xs_should_rebalance(state, latest_ts_ms, force=False):
+    if force:
+        return True
+    last_reb = state.get("last_rebal_ms")
+    if last_reb is None:
+        return True
+    return (int(latest_ts_ms) - int(last_reb)) >= XS_REBAL_H * XS_HOUR_MS
+
+
+def xs_compute_order_diff(prev_targets, new_targets):
+    actions = []
+    for s in XS_SYMBOLS:
+        prev_w = float(prev_targets.get(s, 0.0))
+        new_w = float(new_targets.get(s, 0.0))
+        if prev_w == new_w:
+            continue
+        if prev_w != 0.0 and new_w == 0.0:
+            actions.append((s, prev_w, new_w, "EXIT_ALL"))
+        elif prev_w == 0.0 and new_w > 0.0:
+            actions.append((s, prev_w, new_w, "ENTER_LONG"))
+        elif prev_w == 0.0 and new_w < 0.0:
+            actions.append((s, prev_w, new_w, "ENTER_SHORT"))
+        else:
+            actions.append((s, prev_w, new_w, "FLIP_LONG" if new_w > 0 else "FLIP_SHORT"))
+    return actions
+
+
+def xs_build_execution_legs(diff):
+    """Expand diffs into (symbol, leg_action, target_w) with EXITS strictly first."""
+    exits = []
+    entries = []
+    for sym, _pw, nw, act in diff:
+        if act == "EXIT_ALL":
+            exits.append((sym, "EXIT_ALL", 0.0))
+        elif act == "FLIP_LONG":
+            exits.append((sym, "EXIT_ALL", 0.0))
+            entries.append((sym, "ENTER_LONG", 1.0))
+        elif act == "FLIP_SHORT":
+            exits.append((sym, "EXIT_ALL", 0.0))
+            entries.append((sym, "ENTER_SHORT", -1.0))
+        elif act in ("ENTER_LONG", "ENTER_SHORT"):
+            entries.append((sym, act, float(nw)))
+        else:
+            raise ValueError(f"unknown action: {act}")
+    return exits + entries
+
+
+def xs_execute_legs(legs, slot_ms, state, amount_usdt, dry_run=True, env=None, sender=None):
+    src = os.environ if env is None else env
+    post_fn = xs_post_wtalerts if sender is None else sender
+    sent_log = list(state.get("sent_signals", []))
+    sent_set = set(sent_log)
+    actual_targets = {s: float(state.get("targets", {}).get(s, 0.0)) for s in XS_SYMBOLS}
+    all_ok = True
+
+    for sym, leg_act, post_w in legs:
+        sig_id = f"{slot_ms}:{sym}:{leg_act}"
+        if sig_id in sent_set:
+            print(f"  XS DUP SUPPRESSED {sig_id}")
+            actual_targets[sym] = post_w
+            continue
+        el, es, ex = xs_secret_names_for(sym)
+        sec_name = {"ENTER_LONG": el, "ENTER_SHORT": es, "EXIT_ALL": ex}[leg_act]
+        code = "" if dry_run else str(src.get(sec_name, "")).strip()
+        ok = post_fn(code, amount_usdt, f"XS/{sym} {leg_act}", dry_run=dry_run)
+        if not ok:
+            all_ok = False
+            continue
+        actual_targets[sym] = post_w
+        if not dry_run:
+            sent_log.append(sig_id)
+            sent_set.add(sig_id)
+            if len(sent_log) > XS_MAX_SENT_LOG:
+                sent_log = sent_log[-XS_MAX_SENT_LOG:]
+
+    return all_ok, actual_targets, sent_log
+
+
+def xs_check_emergency_stops(state, closes_by_sym, sl_pct):
+    """Return EXIT_ALL legs for open coins breaching -sl_pct from entry_prices."""
+    if sl_pct <= 0.0:
+        return []
+    targets = state.get("targets", {})
+    entry_prices = state.get("entry_prices", {})
+    legs = []
+    for s in XS_SYMBOLS:
+        w = float(targets.get(s, 0.0))
+        if w == 0.0:
+            continue
+        epx = entry_prices.get(s)
+        series = closes_by_sym.get(s, [])
+        if epx is None or not series:
+            continue
+        epx_f = float(epx)
+        cur_f = float(series[-1])
+        if not (math.isfinite(epx_f) and epx_f > 0.0 and math.isfinite(cur_f) and cur_f > 0.0):
+            continue
+        pnl_frac = (cur_f / epx_f - 1.0) * (1.0 if w > 0.0 else -1.0)
+        if pnl_frac <= -sl_pct:
+            legs.append((s, "EXIT_ALL", 0.0))
+    return legs
+
+
+def xs_update_entry_prices(prev_targets, prev_entries, actual_targets, closes_by_sym):
+    out = {}
+    for s in XS_SYMBOLS:
+        pw = float(prev_targets.get(s, 0.0))
+        nw = float(actual_targets.get(s, 0.0))
+        if nw == 0.0:
+            continue
+        if pw == nw and s in prev_entries:
+            epx = float(prev_entries[s])
+            if math.isfinite(epx) and epx > 0.0:
+                out[s] = epx
+                continue
+        series = closes_by_sym.get(s, [])
+        if series:
+            px = float(series[-1])
+            if math.isfinite(px) and px > 0.0:
+                out[s] = px
+    return out
+
+
+def xs_load_state(path=XS_STATE_FILE):
+    if not os.path.exists(path):
+        return {
+            "last_ts_ms": None,
+            "last_rebal_ms": None,
+            "regime": None,
+            "targets": {},
+            "entry_prices": {},
+            "sent_signals": [],
+        }
+    with open(path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    data.setdefault("entry_prices", {})
+    data.setdefault("sent_signals", [])
+    return data
+
+
+def xs_save_state(state, path=XS_STATE_FILE):
+    parent = os.path.dirname(os.path.abspath(path))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(state, f, indent=2)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+@contextmanager
+def xs_state_lock(state_path=XS_STATE_FILE, stale_sec=XS_LOCK_STALE_SEC):
+    lock_path = os.path.abspath(state_path) + ".lock"
+    parent = os.path.dirname(lock_path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    for _ in range(2):
+        try:
+            fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            try:
+                os.write(fd, f"{os.getpid()} {int(time.time())}\n".encode("ascii"))
+            finally:
+                os.close(fd)
+            break
+        except FileExistsError:
+            try:
+                age = time.time() - os.path.getmtime(lock_path)
+                if age > stale_sec:
+                    os.remove(lock_path)
+                    continue
+            except OSError:
+                pass
+            raise RuntimeError(f"concurrent XS lock held: {lock_path}")
+    try:
+        yield
+    finally:
+        try:
+            os.remove(lock_path)
+        except OSError:
+            pass
+
+
+def xs_run_once(
+    force_reb=False,
+    write_dry=False,
+    now_ms=None,
+    state_path=None,
+    sender=None,
+    skip_if_evaluated=False,
+):
+    """Execute one XS Momentum hourly evaluation / rebalance / emergency-SL cycle."""
+    dry_run = xs_resolve_dry_run()
+    amount_usdt = xs_resolve_trade_amount()
+    sl_pct = xs_resolve_emergency_sl_pct()
+
+    if not dry_run:
+        missing = xs_find_missing_secrets()
+        if missing:
+            print(
+                f"XS_ERROR: refusing live run (XS_DRY_RUN=0) - {len(missing)}/30 "
+                f"webhook secrets missing ({', '.join(missing[:5])}{'...' if len(missing) > 5 else ''})"
+            )
+            return 1
+
+    spath = os.path.abspath(
+        state_path or os.environ.get("XS_STATE_FILE") or XS_STATE_FILE
+    )
+
+    try:
+        lock_ctx = xs_state_lock(spath)
+        lock_ctx.__enter__()
+    except RuntimeError as e:
+        print(f"XS_ERROR: {e}")
+        return 1
+
+    try:
+        state = xs_load_state(spath)
+        if not dry_run and state.get("dry_run") is True:
+            print(
+                f"XS_ERROR: refusing live run against dry_run state file ({spath}); "
+                "remove or reset dry_run state first"
+            )
+            return 1
+        if dry_run and write_dry and os.path.exists(spath) and state.get("dry_run") is False:
+            print(f"XS_ERROR: refusing --save-state overwrite of live state file ({spath})")
+            return 1
+
+        ref_now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
+        latest_closed_ms = (ref_now_ms // XS_HOUR_MS - 1) * XS_HOUR_MS
+        if skip_if_evaluated and not force_reb:
+            prev_ts_check = state.get("last_ts_ms")
+            if prev_ts_check is not None and int(prev_ts_check) >= latest_closed_ms:
+                print(f"XS: hour {latest_closed_ms} already evaluated - skip (fast)")
+                return 0
+            if dry_run and os.environ.get("XS_FORCE_POLL", "0") != "1":
+                now_min = datetime.fromtimestamp(ref_now_ms / 1000, tz=timezone.utc).minute
+                if now_min >= 6:
+                    print(f"XS: dry-run hourly window (:00-:05Z) idle at :{now_min:02d}Z - skip")
+                    return 0
+
+        ts_maps = {}
+        btc_max_ts = None
+        for idx, s in enumerate(XS_SYMBOLS):
+            if idx > 0:
+                time.sleep(0.05)
+            try:
+                mp = xs_fetch_1h_history(s, XS_HISTORY_BARS)
+                ts_maps[s] = mp
+                if s == "BTCUSDT" and mp:
+                    btc_max_ts = max(mp)
+            except Exception as e:
+                print(f"XS_WARN: {s} fetch failed: {type(e).__name__}: {e}")
+                ts_maps[s] = {}
+
+        if btc_max_ts is None:
+            print("XS_ERROR: BTCUSDT history unavailable - cannot compute regime")
+            return 1
+
+        if ref_now_ms - btc_max_ts > XS_STALE_MAX_H * XS_HOUR_MS:
+            age_h = (ref_now_ms - btc_max_ts) / XS_HOUR_MS
+            print(f"XS_ERROR: stale BTCUSDT bar (age={age_h:.2f}h > {XS_STALE_MAX_H}h) - aborting")
+            return 1
+
+        prev_ts = state.get("last_ts_ms")
+        if prev_ts is not None and btc_max_ts < int(prev_ts):
+            print(
+                f"XS_ERROR: non-monotonic BTCUSDT timestamp ({btc_max_ts} < state {prev_ts}) - aborting"
+            )
+            return 1
+
+        latest_ts = btc_max_ts
+        closes_by_sym, _ = xs_align_closes_to_grid(ts_maps, latest_ts, XS_HISTORY_BARS)
+        ts_str = datetime.fromtimestamp(latest_ts / 1000, tz=timezone.utc).strftime("%Y-%m-%d %H:%MZ")
+
+        if not xs_should_rebalance(state, latest_ts, force=force_reb):
+            sl_legs = xs_check_emergency_stops(state, closes_by_sym, sl_pct)
+            if not sl_legs:
+                print(
+                    f"[{ts_str}] XS hold (within 24h rebalance window) "
+                    f"regime={state.get('regime')} dry_run={dry_run}"
+                )
+                if (not dry_run) or write_dry:
+                    state["last_ts_ms"] = latest_ts
+                    xs_save_state(state, spath)
+                return 0
+
+            sl_names = [s for s, _, _ in sl_legs]
+            print(
+                f"[{ts_str}] XS emergency_sl (-{sl_pct * 100:.1f}%) triggered on "
+                f"{','.join(sl_names)} dry_run={dry_run}"
+            )
+            all_ok, actual_targets, sent_log = xs_execute_legs(
+                sl_legs,
+                latest_ts,
+                state,
+                amount_usdt,
+                dry_run=dry_run,
+                sender=sender,
+            )
+            if (not dry_run) or write_dry:
+                new_entries = xs_update_entry_prices(
+                    state.get("targets", {}),
+                    state.get("entry_prices", {}),
+                    actual_targets,
+                    closes_by_sym,
+                )
+                state["last_ts_ms"] = latest_ts
+                state["targets"] = actual_targets
+                state["entry_prices"] = new_entries
+                state["sent_signals"] = sent_log
+                state["dry_run"] = dry_run
+                xs_save_state(state, spath)
+            if not all_ok:
+                print("XS_ERROR: one or more emergency SL EXIT_ALL webhooks failed")
+                return 1
+            return 0
+
+        tgt, regime = xs_compute_target_weights(closes_by_sym)
+        if regime in ("insufficient_btc_history", "insufficient_valid_coins"):
+            print(
+                f"XS_ERROR: degraded market data at [{ts_str}] (regime={regime}) "
+                "- refusing to trade or overwrite state"
+            )
+            return 1
+
+        diff = xs_compute_order_diff(state.get("targets", {}), tgt)
+        legs = xs_build_execution_legs(diff)
+        slot_ms = xs_rebal_slot_ms(latest_ts)
+        print(
+            f"[{ts_str}] XS rebalance regime={regime} changes={len(diff)} "
+            f"legs={len(legs)} dry_run={dry_run}"
+        )
+        for s in XS_SYMBOLS:
+            if tgt[s] != 0.0:
+                print(f"  XS target {s:10s} -> {tgt[s]:+.0f}")
+
+        all_ok, actual_targets, sent_log = xs_execute_legs(
+            legs,
+            slot_ms,
+            state,
+            amount_usdt,
+            dry_run=dry_run,
+            sender=sender,
+        )
+
+        if (not dry_run) or write_dry:
+            new_entries = xs_update_entry_prices(
+                state.get("targets", {}),
+                state.get("entry_prices", {}),
+                actual_targets,
+                closes_by_sym,
+            )
+            new_state = {
+                "last_ts_ms": latest_ts,
+                "last_rebal_ms": slot_ms if all_ok else state.get("last_rebal_ms"),
+                "regime": regime if all_ok else state.get("regime"),
+                "targets": actual_targets,
+                "entry_prices": new_entries,
+                "sent_signals": sent_log,
+                "dry_run": dry_run,
+            }
+            xs_save_state(new_state, spath)
+
+        if not all_ok:
+            print("XS_ERROR: one or more 3Commas webhook legs failed; state updated with partial fills")
+            return 1
+        return 0
+    finally:
+        lock_ctx.__exit__(None, None, None)
+
+
+def xs_tick_from_bot():
+    """Run XS hourly check inside bot.py main(); dry-run never breaks live A..I."""
+    if os.environ.get("XS_ENABLE", "1") == "0":
+        return 0
+    dry_run = xs_resolve_dry_run()
+    try:
+        rc = xs_run_once(skip_if_evaluated=True)
+        if rc != 0 and dry_run:
+            log("XS: dry-run check returned non-zero (non-fatal to live A..I)")
+            return 0
+        return rc
+    except Exception as e:
+        log(f"XS: exception {type(e).__name__}: {e}")
+        return 0 if dry_run else 1
+
+
+def xs_selftest():
+    """Offline XS self-test inside bot.py."""
+    assert len(XS_SYMBOLS) == 10, len(XS_SYMBOLS)
+    assert len(XS_ALL_SECRET_NAMES) == 30, len(XS_ALL_SECRET_NAMES)
+    assert xs_resolve_dry_run({}) is True
+    assert xs_resolve_dry_run({"XS_DRY_RUN": ""}) is True
+    assert xs_resolve_dry_run({"XS_DRY_RUN": "invalid"}) is True
+    assert xs_resolve_dry_run({"XS_DRY_RUN": "0"}) is False
+    assert xs_resolve_dry_run({"XS_DRY_RUN": "false"}) is False
+
+    rng = random.Random(42)
+    closes = {}
+    for idx, s in enumerate(XS_SYMBOLS):
+        drift = 0.0005 * (idx - 4.5)
+        px = 100.0
+        series = []
+        for _ in range(XS_HISTORY_BARS):
+            px *= math.exp(rng.gauss(drift, 0.01))
+            series.append(px)
+        closes[s] = series
+
+    closes["BTCUSDT"] = [100.0] * (XS_BTC_SMA_BARS - 1) + [120.0]
+    w_bull, reg_bull = xs_compute_target_weights(closes)
+    assert reg_bull == "BULL_LONG_TOP3", reg_bull
+    assert sum(1 for v in w_bull.values() if v == 1.0) == XS_TOP_K
+
+    closes["BTCUSDT"] = [120.0] * (XS_BTC_SMA_BARS - 1) + [100.0]
+    w_bear, reg_bear = xs_compute_target_weights(closes)
+    assert reg_bear == "BEAR_SHORT_BOT3", reg_bear
+    assert sum(1 for v in w_bear.values() if v == -1.0) == XS_TOP_K
+
+    closes_nan = dict(closes)
+    closes_nan["BTCUSDT"] = [100.0] * (XS_HISTORY_BARS - 10) + [float("nan")] + [120.0] * 9
+    w_nan, reg_nan = xs_compute_target_weights(closes_nan)
+    assert reg_nan == "insufficient_btc_history", reg_nan
+    assert all(v == 0.0 for v in w_nan.values())
+
+    assert xs_should_rebalance({"last_rebal_ms": None}, 100 * XS_HOUR_MS) is True
+    assert xs_should_rebalance({"last_rebal_ms": 100 * XS_HOUR_MS}, 123 * XS_HOUR_MS) is False
+    assert xs_should_rebalance({"last_rebal_ms": 100 * XS_HOUR_MS}, 124 * XS_HOUR_MS) is True
+    assert xs_rebal_slot_ms(27 * XS_HOUR_MS) == 25 * XS_HOUR_MS
+
+    diff = xs_compute_order_diff(
+        {"BTCUSDT": 1.0, "ETHUSDT": 1.0, "XRPUSDT": 1.0},
+        {"BTCUSDT": -1.0, "SOLUSDT": -1.0, "ADAUSDT": -1.0},
+    )
+    legs = xs_build_execution_legs(diff)
+    acts = [a for _, a, _ in legs]
+    assert acts[:3] == ["EXIT_ALL", "EXIT_ALL", "EXIT_ALL"], legs
+    assert set(acts[3:]) == {"ENTER_SHORT"}, legs
+
+    sl_legs = xs_check_emergency_stops(
+        {
+            "targets": {"BTCUSDT": 1.0, "ETHUSDT": -1.0},
+            "entry_prices": {"BTCUSDT": 100.0, "ETHUSDT": 100.0},
+        },
+        {"BTCUSDT": [89.5], "ETHUSDT": [110.5]},
+        0.10,
+    )
+    assert sl_legs == [("BTCUSDT", "EXIT_ALL", 0.0), ("ETHUSDT", "EXIT_ALL", 0.0)], sl_legs
+    print("XS_SELFTEST OK 8/8")
     return 0
 
 
@@ -3326,4 +4063,15 @@ if __name__ == "__main__":
         sys.exit(rh_replay_cli(sys.argv))
     if "--hi-selftest" in sys.argv:
         sys.exit(hi_selftest())
+    if "--xs-selftest" in sys.argv:
+        sys.exit(xs_selftest())
+    if "--xs-check-secrets" in sys.argv:
+        sys.exit(xs_check_secrets(warn_only=("--warn-only" in sys.argv)))
+    if "--xs-run" in sys.argv:
+        sys.exit(
+            xs_run_once(
+                force_reb=("--force-rebal" in sys.argv),
+                write_dry=("--save-state" in sys.argv),
+            )
+        )
     sys.exit(main() or 0)

@@ -116,6 +116,40 @@ jobs:
           I_XRP_ENTER_LONG:  ${{ secrets.I_XRP_ENTER_LONG }}
           I_XRP_ENTER_SHORT: ${{ secrets.I_XRP_ENTER_SHORT }}
           I_XRP_EXIT_ALL:    ${{ secrets.I_XRP_EXIT_ALL }}
+          # Engine 2: XS 10-coin momentum (runs hourly inside bot.py; starts in DRY_RUN=1)
+          XS_DRY_RUN:          ${{ vars.XS_DRY_RUN || '1' }}
+          XS_TRADE_AMOUNT:     ${{ vars.XS_TRADE_AMOUNT || '500' }}
+          XS_EMERGENCY_SL_PCT: ${{ vars.XS_EMERGENCY_SL_PCT || '0.10' }}
+          XS_BTC_ENTER_LONG:   ${{ secrets.XS_BTC_ENTER_LONG }}
+          XS_BTC_ENTER_SHORT:  ${{ secrets.XS_BTC_ENTER_SHORT }}
+          XS_BTC_EXIT_ALL:     ${{ secrets.XS_BTC_EXIT_ALL }}
+          XS_ETH_ENTER_LONG:   ${{ secrets.XS_ETH_ENTER_LONG }}
+          XS_ETH_ENTER_SHORT:  ${{ secrets.XS_ETH_ENTER_SHORT }}
+          XS_ETH_EXIT_ALL:     ${{ secrets.XS_ETH_EXIT_ALL }}
+          XS_SOL_ENTER_LONG:   ${{ secrets.XS_SOL_ENTER_LONG }}
+          XS_SOL_ENTER_SHORT:  ${{ secrets.XS_SOL_ENTER_SHORT }}
+          XS_SOL_EXIT_ALL:     ${{ secrets.XS_SOL_EXIT_ALL }}
+          XS_XRP_ENTER_LONG:   ${{ secrets.XS_XRP_ENTER_LONG }}
+          XS_XRP_ENTER_SHORT:  ${{ secrets.XS_XRP_ENTER_SHORT }}
+          XS_XRP_EXIT_ALL:     ${{ secrets.XS_XRP_EXIT_ALL }}
+          XS_ADA_ENTER_LONG:   ${{ secrets.XS_ADA_ENTER_LONG }}
+          XS_ADA_ENTER_SHORT:  ${{ secrets.XS_ADA_ENTER_SHORT }}
+          XS_ADA_EXIT_ALL:     ${{ secrets.XS_ADA_EXIT_ALL }}
+          XS_DOGE_ENTER_LONG:  ${{ secrets.XS_DOGE_ENTER_LONG }}
+          XS_DOGE_ENTER_SHORT: ${{ secrets.XS_DOGE_ENTER_SHORT }}
+          XS_DOGE_EXIT_ALL:    ${{ secrets.XS_DOGE_EXIT_ALL }}
+          XS_LINK_ENTER_LONG:  ${{ secrets.XS_LINK_ENTER_LONG }}
+          XS_LINK_ENTER_SHORT: ${{ secrets.XS_LINK_ENTER_SHORT }}
+          XS_LINK_EXIT_ALL:    ${{ secrets.XS_LINK_EXIT_ALL }}
+          XS_AVAX_ENTER_LONG:  ${{ secrets.XS_AVAX_ENTER_LONG }}
+          XS_AVAX_ENTER_SHORT: ${{ secrets.XS_AVAX_ENTER_SHORT }}
+          XS_AVAX_EXIT_ALL:    ${{ secrets.XS_AVAX_EXIT_ALL }}
+          XS_CRV_ENTER_LONG:   ${{ secrets.XS_CRV_ENTER_LONG }}
+          XS_CRV_ENTER_SHORT:  ${{ secrets.XS_CRV_ENTER_SHORT }}
+          XS_CRV_EXIT_ALL:     ${{ secrets.XS_CRV_EXIT_ALL }}
+          XS_SUSHI_ENTER_LONG:  ${{ secrets.XS_SUSHI_ENTER_LONG }}
+          XS_SUSHI_ENTER_SHORT: ${{ secrets.XS_SUSHI_ENTER_SHORT }}
+          XS_SUSHI_EXIT_ALL:    ${{ secrets.XS_SUSHI_EXIT_ALL }}
           DRY_RUN:           ${{ github.event.inputs.dry_run }}
         run: python bot.py
 
@@ -182,6 +216,7 @@ jobs:
             fi
           fi || true
           [ -f state.json ]       && git add state.json       || true
+          [ -f state_xs.json ]    && git add -f state_xs.json || true
           [ -f trades.log ]       && git add trades.log       || true
           [ -f trades_journal.csv ] && git add trades_journal.csv || true
           echo "=== DIAGNOSTIC: git status ==="
