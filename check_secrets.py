@@ -20,6 +20,22 @@ Usage:
     # Standalone diagnostic (always prints + writes to trades.log)
     python check_secrets.py
 
+Local runs (read this before you panic at a "missing codes" FAIL):
+    bot.MARKETS builds E/F/G from the RH_SYMBOLS env var, and falls back to
+    the 12-coin DEFAULT_SYMBOLS universe when it is unset. So the number of
+    expected codes depends on the environment:
+        RH_SYMBOLS=SOLUSDT,XRPUSDT  -> 50 codes (what CI uses, and what the
+                                        deployed A-I bots actually have)
+        RH_SYMBOLS unset             -> 130 codes (12-coin universe)
+    A local run without RH_SYMBOLS therefore reports "130 webhook codes are
+    missing" even when every deployed code is present - that is an artefact
+    of the local env, NOT a live outage. Always mirror the CI env:
+        $env:RH_SYMBOLS = "SOLUSDT,XRPUSDT"
+    Second trap: this script APPENDS to trades.log, which is a TRACKED file
+    that the bot commits every run. A local diagnostic run therefore leaves
+    its output in the repo log. Prefer reading the CI run log; if you do run
+    it locally, expect the extra lines to show up in the next state commit.
+
 Exit codes:
     0 - all webhook codes present
     1 - at least one code missing (CI should fail)
