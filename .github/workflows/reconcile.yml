@@ -8,8 +8,18 @@ on:
 jobs:
   reconcile:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
+      # The hourly XS check in bot.py runs on the first 5-min tick after
+      # :00 UTC and pushes state_xs.json ~3-5 min later. This job is
+      # dispatched at ~:01, so wait until :12 UTC before checkout: the XS
+      # comparison then never races the in-flight hourly action (a wait any
+      # longer than minute 4 is outside XS_SETTLE_MINUTES, so real XS
+      # mismatches still FAIL instead of being downgraded to WARN).
+      - name: wait for top-of-hour bot action
+        run: |
+          m=$(date -u +%-M)
+          if [ "$m" -lt 12 ]; then sleep $(( (12 - m) * 60 )); fi
       - name: checkout repo
         uses: actions/checkout@v4
 

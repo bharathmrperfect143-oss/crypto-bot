@@ -118,11 +118,12 @@ XS_SYMBOLS = (
     "DOGEUSDT", "LINKUSDT", "AVAXUSDT", "CRVUSDT", "SUSHIUSDT",
 )
 XS_STALE_EVAL_HOURS = 3
-# The XS hourly check (rebalance / emergency SL) can send webhooks between
-# :00 and ~:05 UTC. A reconcile run inside that window may see 3Commas
-# already changed while the new state_xs.json commit is still in flight,
-# so XS mismatches there are logged WARN and re-checked, never failed.
-XS_SETTLE_MINUTES = 15
+# The XS hourly check runs on the first bot tick after :00 UTC and pushes
+# state_xs.json ~3-5 min later; reconcile.yml waits until :12 UTC so it
+# compares against the already-pushed state. This small window is only a
+# guard for an unusually early manual dispatch (:00-:04 UTC): XS mismatches
+# there are logged WARN, not failed (the next scheduled run compares for real).
+XS_SETTLE_MINUTES = 5
 
 
 def log(level, msg):
