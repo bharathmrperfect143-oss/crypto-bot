@@ -2,7 +2,17 @@ name: reconcile
 
 on:
   schedule:
-    - cron: '17 * * * *'
+    # 2026-12-16 (anomaly audit): was '17 * * * *' (hourly). Measured
+    # reality on this repo: the hourly trigger was coalesced/dropped by
+    # GitHub - scheduled runs actually fired at 08:01Z, 16:45Z, 22:30Z,
+    # 05:01Z, 13:22Z, 00:02Z, 07:41Z, 14:58Z ... i.e. roughly ONE run a
+    # DAY, up to 22 hours late, so the "hourly" safety net was a daily
+    # one. The bot's own '*/5' cron on the same repo fires punctually,
+    # so the trigger frequency is the differentiator. Moved to every
+    # 30 minutes: the :01 run keeps waiting until :12 UTC (that is the
+    # one that must not race the hourly XS action), the :31/:47 runs
+    # compare straight away. Read-only job - it never sends orders.
+    - cron: '*/30 * * * *'
   workflow_dispatch:
 
 jobs:
