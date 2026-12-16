@@ -1,0 +1,40 @@
+{
+  "last_ts_ms": 1797444000000,
+  "last_rebal_ms": 1797382800000,
+  "regime": "BEAR_SHORT_BOT3",
+  "targets": {
+    "BTCUSDT": -1.0,
+    "ETHUSDT": 0.0,
+    "SOLUSDT": 0.0,
+    "XRPUSDT": -1.0,
+    "ADAUSDT": 0.0,
+    "DOGEUSDT": 0.0,
+    "LINKUSDT": 0.0,
+    "AVAXUSDT": 0.0,
+    "CRVUSDT": -1.0,
+    "SUSHIUSDT": 0.0
+  },
+  "entry_prices": {
+    "BTCUSDT": 43400.82,
+    "XRPUSDT": 0.7286,
+    "CRVUSDT": 0.1219
+  },
+  "sent_signals": [],
+  "dry_run": true,
+  "paper_log": [
+    {
+      "ts_ms": 1797444000000,
+      "regime": "BEAR_SHORT_BOT3",
+      "targets": {
+        "BTCUSDT": -1.0,
+        "XRPUSDT": -1.0,
+        "CRVUSDT": -1.0
+      },
+      "entry_prices": {
+        "BTCUSDT": 43400.82,
+        "XRPUSDT": 0.7286,
+        "CRVUSDT": 0.1219
+      }
+    }
+  ]
+}
