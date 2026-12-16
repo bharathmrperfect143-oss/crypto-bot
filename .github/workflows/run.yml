@@ -217,6 +217,10 @@ jobs:
           fi || true
           [ -f state.json ]       && git add state.json       || true
           [ -f state_xs.json ]    && git add -f state_xs.json || true
+          # 2026-12-16: the dry-run PAPER record (forward-test evidence).
+          # Separate file from the live XS state; the reconcile job never
+          # reads it, so it cannot cause a false XS mismatch.
+          [ -f state_xs_dry.json ] && git add -f state_xs_dry.json || true
           [ -f trades.log ]       && git add trades.log       || true
           [ -f trades_journal.csv ] && git add trades_journal.csv || true
           echo "=== DIAGNOSTIC: git status ==="

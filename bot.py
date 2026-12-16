@@ -3368,6 +3368,19 @@ XS_STATE_FILE = os.path.abspath(
     os.environ.get("XS_STATE_FILE")
     or os.path.join(os.path.dirname(os.path.abspath(__file__)), "state_xs.json")
 )
+# 2026-12-16: the routine dry run persists its PAPER state to this separate
+# file, so the forward test leaves an auditable record in the repo instead
+# of living only in the (90-day) Actions logs. The live state file
+# (state_xs.json) is NEVER written by a dry run, and the reconcile job only
+# reads state_xs.json - so it keeps ignoring dry-run output and can never
+# raise a false XS mismatch against a strategy that is not trading yet.
+XS_DRY_STATE_FILE = os.path.abspath(
+    os.environ.get("XS_DRY_STATE_FILE")
+    or os.path.join(os.path.dirname(os.path.abspath(__file__)), "state_xs_dry.json")
+)
+# how many rebalance records the paper log keeps (one per day -> 400 records
+# is ~16 months of forward evidence)
+XS_MAX_PAPER_LOG = 400
 
 
 def xs_secret_names_for(symbol):
@@ -3815,6 +3828,28 @@ def xs_update_entry_prices(prev_targets, prev_entries, actual_targets, closes_by
     return out
 
 
+def _xs_paper_log_append(log_list, ts_ms, regime, targets, entry_prices):
+    """Append one paper decision record (dry run only).
+
+    The forward test needs the ACTUAL decisions the bot made, in order,
+    with the entry prices it used - not a replay of them months later. One
+    record per rebalance (and per emergency stop), capped at
+    XS_MAX_PAPER_LOG.
+    """
+    out = list(log_list or [])
+    out.append({
+        "ts_ms": int(ts_ms),
+        "regime": regime,
+        "targets": {s: float(targets.get(s, 0.0))
+                    for s in XS_SYMBOLS if float(targets.get(s, 0.0)) != 0.0},
+        "entry_prices": {s: float(entry_prices[s])
+                         for s in entry_prices if s in XS_SYMBOLS},
+    })
+    if len(out) > XS_MAX_PAPER_LOG:
+        out = out[-XS_MAX_PAPER_LOG:]
+    return out
+
+
 def xs_load_state(path=XS_STATE_FILE):
     if not os.path.exists(path):
         return {
@@ -3898,9 +3933,25 @@ def xs_run_once(
             )
             return 1
 
-    spath = os.path.abspath(
-        state_path or os.environ.get("XS_STATE_FILE") or XS_STATE_FILE
+    # Paper mode: the ROUTINE dry run (production, no explicit state path)
+    # records its paper decisions in its OWN file, so the forward test leaves
+    # an auditable trail in the repo instead of only in the 90-day Actions
+    # logs. The live state file (state_xs.json) is never written by a dry
+    # run, and the reconcile job only reads state_xs.json - so it keeps
+    # ignoring dry-run output and can never raise a false XS mismatch.
+    # An explicit state_path (tests, --save-state) keeps the OLD behaviour
+    # exactly: a dry run writes nothing unless --save-state is given.
+    paper_mode = (
+        dry_run and not write_dry and state_path is None
+        and not os.environ.get("XS_STATE_FILE")
     )
+    if paper_mode:
+        spath = XS_DRY_STATE_FILE
+    else:
+        spath = os.path.abspath(
+            state_path or os.environ.get("XS_STATE_FILE") or XS_STATE_FILE
+        )
+    save_state = (not dry_run) or write_dry or paper_mode
 
     try:
         lock_ctx = xs_state_lock(spath)
@@ -3978,8 +4029,9 @@ def xs_run_once(
                     f"[{ts_str}] XS hold (within 24h rebalance window) "
                     f"regime={state.get('regime')} dry_run={dry_run}"
                 )
-                if (not dry_run) or write_dry:
+                if save_state:
                     state["last_ts_ms"] = latest_ts
+                    state["dry_run"] = dry_run
                     xs_save_state(state, spath)
                 return 0
 
@@ -3996,7 +4048,7 @@ def xs_run_once(
                 dry_run=dry_run,
                 sender=sender,
             )
-            if (not dry_run) or write_dry:
+            if save_state:
                 new_entries = xs_update_entry_prices(
                     state.get("targets", {}),
                     state.get("entry_prices", {}),
@@ -4008,6 +4060,10 @@ def xs_run_once(
                 state["entry_prices"] = new_entries
                 state["sent_signals"] = sent_log
                 state["dry_run"] = dry_run
+                if paper_mode:
+                    state["paper_log"] = _xs_paper_log_append(
+                        state.get("paper_log", []), latest_ts, "EMERGENCY_SL",
+                        actual_targets, new_entries)
                 xs_save_state(state, spath)
             if not all_ok:
                 print("XS_ERROR: one or more emergency SL EXIT_ALL webhooks failed")
@@ -4042,7 +4098,7 @@ def xs_run_once(
             sender=sender,
         )
 
-        if (not dry_run) or write_dry:
+        if save_state:
             new_entries = xs_update_entry_prices(
                 state.get("targets", {}),
                 state.get("entry_prices", {}),
@@ -4058,6 +4114,11 @@ def xs_run_once(
                 "sent_signals": sent_log,
                 "dry_run": dry_run,
             }
+            if paper_mode:
+                new_state["paper_log"] = _xs_paper_log_append(
+                    state.get("paper_log", []), latest_ts,
+                    regime if all_ok else state.get("regime"),
+                    actual_targets, new_entries)
             xs_save_state(new_state, spath)
 
         if not all_ok:
