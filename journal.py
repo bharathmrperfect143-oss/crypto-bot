@@ -506,7 +506,7 @@ def fetch_closed_deals(scope="completed", limit=None):
 # reconcile_3commas.py's BOT_CONFIG use the same prefixes). The text after
 # " - " is cosmetic: _parse_bot_name() below falls back to a prefix match, so
 # a renamed suffix still resolves as long as the prefix is intact.
-# 2026-12-16: H (Renko FRAMA, research phase 34) and I (Renko Reassess,
+# 2026-12-16: H (Renko FRAMA, research phase 34) and I (Renko ATR-TP,
 # phase 48) were missing here and in the two files above - their deals would
 # have been silently ignored by the collector even once the demo Signal Bots
 # exist.
@@ -527,8 +527,8 @@ BOT_NAME_TO_STRATEGY = {
     "G-XRP - RenkoHA PerLeg": ("G", "XRPUSDT"),
     "H-SOL - Renko FRAMA": ("H", "SOLUSDT"),
     "H-XRP - Renko FRAMA": ("H", "XRPUSDT"),
-    "I-SOL - Renko Reassess": ("I", "SOLUSDT"),
-    "I-XRP - Renko Reassess": ("I", "XRPUSDT"),
+    "I-SOL - Renko ATR-TP": ("I", "SOLUSDT"),
+    "I-XRP - Renko ATR-TP": ("I", "XRPUSDT"),
 }
 
 
