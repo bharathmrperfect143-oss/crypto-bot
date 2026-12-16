@@ -100,6 +100,21 @@ jobs:
           G_XRP_ENTER_LONG:  ${{ secrets.G_XRP_ENTER_LONG }}
           G_XRP_ENTER_SHORT: ${{ secrets.G_XRP_ENTER_SHORT }}
           G_XRP_EXIT_ALL:    ${{ secrets.G_XRP_EXIT_ALL }}
+          # Renko research family (H, I) - added 2026-12-16 with the bot.py
+          # commit that registered them. H is swing mode like D/F: only the
+          # two ENTER codes exist (a flip IS the exit), so its 3rd slot in
+          # bot.MARKETS is "". I has a REAL flat state (the ATR target
+          # exit), so it carries the full 3-code set like A/B/C/E/G.
+          H_SOL_ENTER_LONG:  ${{ secrets.H_SOL_ENTER_LONG }}
+          H_SOL_ENTER_SHORT: ${{ secrets.H_SOL_ENTER_SHORT }}
+          H_XRP_ENTER_LONG:  ${{ secrets.H_XRP_ENTER_LONG }}
+          H_XRP_ENTER_SHORT: ${{ secrets.H_XRP_ENTER_SHORT }}
+          I_SOL_ENTER_LONG:  ${{ secrets.I_SOL_ENTER_LONG }}
+          I_SOL_ENTER_SHORT: ${{ secrets.I_SOL_ENTER_SHORT }}
+          I_SOL_EXIT_ALL:    ${{ secrets.I_SOL_EXIT_ALL }}
+          I_XRP_ENTER_LONG:  ${{ secrets.I_XRP_ENTER_LONG }}
+          I_XRP_ENTER_SHORT: ${{ secrets.I_XRP_ENTER_SHORT }}
+          I_XRP_EXIT_ALL:    ${{ secrets.I_XRP_EXIT_ALL }}
           DRY_RUN:           ${{ github.event.inputs.dry_run }}
         run: python bot.py
 

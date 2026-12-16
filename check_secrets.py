@@ -24,6 +24,15 @@ Exit codes:
     0 - all webhook codes present
     1 - at least one code missing (CI should fail)
     2 - could not import bot.MARKETS (bot.py not on PYTHONPATH)
+
+Opt-out for codes that are deliberately not deployed yet:
+    CHECK_SECRETS_WARN_STRATEGIES=H,I
+    Comma-separated strategy letters whose missing codes are reported in
+    full but do NOT change the exit code. Unset (the default) keeps the
+    original all-or-nothing contract. reconcile.yml uses it while the H/I
+    demo Signal Bots do not exist yet, because a hard exit-1 there would
+    abort the whole reconcile job (diag + reconciliation of A-G) instead of
+    just naming the codes that are genuinely not live.
 """
 
 import os
@@ -60,12 +69,24 @@ def get_required_codes():
     return out
 
 
+def get_warn_only_strategies():
+    """Strategies whose missing codes are reported but must NOT fail.
+
+    Read from CHECK_SECRETS_WARN_STRATEGIES (comma separated, e.g. "H,I").
+    Default empty = the original strict contract (any missing code exits 1).
+    See the module docstring for why reconcile.yml sets it.
+    """
+    raw = os.environ.get("CHECK_SECRETS_WARN_STRATEGIES", "")
+    return {s.strip().upper() for s in raw.split(",") if s.strip()}
+
+
 def main():
     codes = get_required_codes()
     if codes is None:
         log("ERROR - could not import bot.MARKETS. Is bot.py in the same directory?")
         return 2
 
+    warn_only = get_warn_only_strategies()
     missing = []
     present = []
     for strategy, symbol, code_name in codes:
@@ -82,9 +103,30 @@ def main():
         log(f"OK - all {len(codes)} webhook codes present in env")
         return 0
 
-    log(f"FAIL - {len(missing)} webhook codes are missing or empty:")
+    fatal = [m for m in missing if m[0] not in warn_only]
+    warned = [m for m in missing if m[0] in warn_only]
+
+    if warned:
+        by_strategy = {}
+        for strategy, symbol, code_name in warned:
+            by_strategy.setdefault(strategy, []).append((symbol, code_name))
+        log(f"WARN - {len(warned)} code(s) missing for strategies listed in "
+            f"CHECK_SECRETS_WARN_STRATEGIES "
+            f"({','.join(sorted(warn_only))}) - reported only, does NOT "
+            f"fail this check:")
+        for strategy in sorted(by_strategy):
+            log(f"  strategy {strategy}:")
+            for symbol, code_name in by_strategy[strategy]:
+                log(f"    - {code_name}  (used by {strategy}/{symbol})")
+
+    if not fatal:
+        log(f"OK - no required webhook code is missing "
+            f"({len(warned)} downgraded to warning)")
+        return 0
+
+    log(f"FAIL - {len(fatal)} webhook codes are missing or empty:")
     by_strategy = {}
-    for strategy, symbol, code_name in missing:
+    for strategy, symbol, code_name in fatal:
         by_strategy.setdefault(strategy, []).append((symbol, code_name))
 
     for strategy in sorted(by_strategy):

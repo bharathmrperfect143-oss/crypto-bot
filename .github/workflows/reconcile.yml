@@ -56,6 +56,29 @@ jobs:
           G_XRP_ENTER_LONG: ${{ secrets.G_XRP_ENTER_LONG }}
           G_XRP_ENTER_SHORT: ${{ secrets.G_XRP_ENTER_SHORT }}
           G_XRP_EXIT_ALL: ${{ secrets.G_XRP_EXIT_ALL }}
+          # Renko research family (H, I) - added 2026-12-16 together with the
+          # bot.py commit that registered them (see run.yml for the code split:
+          # H swing = 2 codes per symbol, I = 3 codes per symbol).
+          H_SOL_ENTER_LONG: ${{ secrets.H_SOL_ENTER_LONG }}
+          H_SOL_ENTER_SHORT: ${{ secrets.H_SOL_ENTER_SHORT }}
+          H_XRP_ENTER_LONG: ${{ secrets.H_XRP_ENTER_LONG }}
+          H_XRP_ENTER_SHORT: ${{ secrets.H_XRP_ENTER_SHORT }}
+          I_SOL_ENTER_LONG: ${{ secrets.I_SOL_ENTER_LONG }}
+          I_SOL_ENTER_SHORT: ${{ secrets.I_SOL_ENTER_SHORT }}
+          I_SOL_EXIT_ALL: ${{ secrets.I_SOL_EXIT_ALL }}
+          I_XRP_ENTER_LONG: ${{ secrets.I_XRP_ENTER_LONG }}
+          I_XRP_ENTER_SHORT: ${{ secrets.I_XRP_ENTER_SHORT }}
+          I_XRP_EXIT_ALL: ${{ secrets.I_XRP_EXIT_ALL }}
+          # ...but do NOT let the missing H/I codes fail this step yet.
+          # check_secrets.py still exits 1 by default (that contract is what
+          # makes it useful); this list only downgrades the named strategies
+          # to a loud warning, because their 4 demo Signal Bots do not exist
+          # yet and a hard exit-1 here would skip diag_3commas.py AND
+          # reconcile_3commas.py - i.e. it would switch off the A-G silent
+          # failure detection this workflow exists for.
+          # TODO 2026-12-16: delete this line once the H-SOL, H-XRP, I-SOL
+          # and I-XRP Signal Bots exist and their 10 secrets are set.
+          CHECK_SECRETS_WARN_STRATEGIES: H,I
         run: python check_secrets.py
 
       - name: 3commas api diagnostic

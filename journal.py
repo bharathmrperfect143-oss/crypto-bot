@@ -26,7 +26,7 @@ update_signal(), which targets one specific row by signal_id.
 CSV SCHEMA (trades_journal.csv):
   signal_id            unique id: f"{unix_ts}_{strategy}_{symbol}_{action}"
   ts_signal_utc        ISO 8601 UTC timestamp of signal
-  strategy             "A", "B", "C", or "D"
+  strategy             "A".."I" (A-D live, E-I demo)
   symbol               "SOLUSDT" or "XRPUSDT"
   action               "ENTER_LONG", "ENTER_SHORT", "EXIT_ALL"
   brick_value          current Renko brick price at signal time (float)
@@ -502,6 +502,14 @@ def fetch_closed_deals(scope="completed", limit=None):
 # ---------------------------------------------------------------- collector
 
 # Bot name -> strategy letter map. Adjust if 3Commas bot names change.
+# The KEY must start with "<letter>-<SYM>" (bot.py's _BOT_NAME_PREFIX and
+# reconcile_3commas.py's BOT_CONFIG use the same prefixes). The text after
+# " - " is cosmetic: _parse_bot_name() below falls back to a prefix match, so
+# a renamed suffix still resolves as long as the prefix is intact.
+# 2026-12-16: H (Renko FRAMA, research phase 34) and I (Renko Reassess,
+# phase 48) were missing here and in the two files above - their deals would
+# have been silently ignored by the collector even once the demo Signal Bots
+# exist.
 BOT_NAME_TO_STRATEGY = {
     "A-SOL - Breakout": ("A", "SOLUSDT"),
     "A-XRP - Breakout": ("A", "XRPUSDT"),
@@ -517,6 +525,10 @@ BOT_NAME_TO_STRATEGY = {
     "F-XRP - Renko SingleTF": ("F", "XRPUSDT"),
     "G-SOL - RenkoHA PerLeg": ("G", "SOLUSDT"),
     "G-XRP - RenkoHA PerLeg": ("G", "XRPUSDT"),
+    "H-SOL - Renko FRAMA": ("H", "SOLUSDT"),
+    "H-XRP - Renko FRAMA": ("H", "XRPUSDT"),
+    "I-SOL - Renko Reassess": ("I", "SOLUSDT"),
+    "I-XRP - Renko Reassess": ("I", "XRPUSDT"),
 }
 
 

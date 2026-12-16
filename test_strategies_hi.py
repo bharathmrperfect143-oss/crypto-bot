@@ -28,6 +28,9 @@ parity:    bricks/indicators == engine_v2; H signal path; I state machine
 causal:    prefix invariance (zero look-ahead), chunk-size invariance
 restart:   mid-series state JSON round-trip resumes the identical path
 hygiene:   no writes to state.json / trades.log / trades_journal.csv
+deploy:    every bot.MARKETS code is wired in run.yml + reconcile.yml, and
+           every (strategy, symbol) pair exists in reconcile_3commas.BOT_CONFIG
+           and journal.BOT_NAME_TO_STRATEGY (the H/I wiring gap of 65c9e04d5)
 
 Offline and deterministic (seeded synthetic prices). No network, no
 webhooks, no state writes. Exit code 0 == all tests pass.
@@ -39,7 +42,9 @@ import json
 import math
 import os
 import random
+import re
 import sys
+import tempfile
 import unittest
 
 BOT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -47,6 +52,12 @@ RESEARCH_DIR = r"C:\crypto\research\v2_2026-12-15"
 for _p in (BOT_DIR, RESEARCH_DIR):
     if _p not in sys.path:
         sys.path.insert(0, _p)
+
+# bot.MARKETS for E/F/G is built from SYMBOLS, and SYMBOLS comes from the
+# RH_SYMBOLS env var. Both workflows set "SOLUSDT,XRPUSDT", so pin the same
+# value BEFORE importing bot: the deployment-wiring tests then describe
+# production (18 strategy/symbol pairs) instead of a 12-coin local run.
+os.environ["RH_SYMBOLS"] = "SOLUSDT,XRPUSDT"
 
 import engine_v2 as E
 import numpy as np
@@ -415,6 +426,50 @@ def pairs(events):
 
 
 # ---------------------------------------------------------------------------
+# deployment-wiring helpers (workflows + reconcile + journal + secrets)
+# ---------------------------------------------------------------------------
+WORKFLOW_DIR = os.path.join(BOT_DIR, ".github", "workflows")
+
+# one `NAME: ${{ secrets.NAME }}` env line (or `NAME: ${{ secrets.OTHER }}`)
+_SECRET_ENV_LINE = re.compile(
+    r"^\s+([A-Z][A-Z0-9_]*):\s*\$\{\{\s*secrets\.([A-Z][A-Z0-9_]*)\s*\}\}\s*$",
+    re.MULTILINE,
+)
+
+
+def read_workflow(name):
+    with open(os.path.join(WORKFLOW_DIR, name), encoding="utf-8") as f:
+        return f.read()
+
+
+def secret_env_map(text):
+    """{ENV_NAME: SECRET_NAME} for every `${{ secrets.X }}` env line."""
+    return {m.group(1): m.group(2) for m in _SECRET_ENV_LINE.finditer(text)}
+
+
+def all_market_codes():
+    """Every non-empty webhook code name referenced in bot.MARKETS."""
+    return sorted(
+        {
+            code
+            for _strategy, markets in bot.MARKETS.items()
+            for _symbol, names in markets.items()
+            for code in names
+            if code
+        }
+    )
+
+
+def market_pairs():
+    """Every (strategy, symbol) pair registered in bot.MARKETS."""
+    return sorted(
+        (strategy, symbol)
+        for strategy, markets in bot.MARKETS.items()
+        for symbol in markets
+    )
+
+
+# ---------------------------------------------------------------------------
 # the suite
 # ---------------------------------------------------------------------------
 class TestStrategiesHI(unittest.TestCase):
@@ -696,6 +751,217 @@ class TestStrategiesHI(unittest.TestCase):
         self.assertAlmostEqual(state["target_lvl"], want, places=9)
         self.assertAlmostEqual(state["entry_px"], self.bars[bar_in][3], places=9)
         self.assertEqual(state["waiting"], 0)
+
+
+class TestDeploymentWiring(unittest.TestCase):
+    """The wiring gap commit 65c9e04d5 left behind: a strategy that exists in
+    bot.MARKETS but has no secret env in a workflow can never send a signal,
+    and a pair missing from BOT_CONFIG / BOT_NAME_TO_STRATEGY is invisible to
+    reconciliation and to the journal collector. Nothing here talks to the
+    network - it only checks that the four files agree with bot.MARKETS.
+    """
+
+    HI_CODES = (
+        "H_SOL_ENTER_LONG",
+        "H_SOL_ENTER_SHORT",
+        "H_XRP_ENTER_LONG",
+        "H_XRP_ENTER_SHORT",
+        "I_SOL_ENTER_LONG",
+        "I_SOL_ENTER_SHORT",
+        "I_SOL_EXIT_ALL",
+        "I_XRP_ENTER_LONG",
+        "I_XRP_ENTER_SHORT",
+        "I_XRP_EXIT_ALL",
+    )
+
+    def test_30_run_workflow_wires_every_market_code(self):
+        env = secret_env_map(read_workflow("run.yml"))
+        codes = all_market_codes()
+        self.assertEqual(len(codes), 50, "bot.MARKETS code count changed")
+        self.assertEqual(
+            [c for c in codes if c not in env],
+            [],
+            "run.yml env: does not map every bot.MARKETS code",
+        )
+        wrong = {c: env[c] for c in codes if env.get(c) != c}
+        self.assertEqual(wrong, {}, f"run.yml wires these to the wrong secret: {wrong}")
+        for code in self.HI_CODES:
+            self.assertEqual(env.get(code), code, f"run.yml: {code} is not wired")
+        # H is swing mode: no EXIT_ALL code exists, so no such secret either
+        self.assertNotIn("H_SOL_EXIT_ALL", env)
+        self.assertNotIn("H_XRP_EXIT_ALL", env)
+
+    def test_31_reconcile_workflow_wires_every_market_code(self):
+        text = read_workflow("reconcile.yml")
+        env = secret_env_map(text)
+        codes = all_market_codes()
+        self.assertEqual(
+            [c for c in codes if c not in env],
+            [],
+            "reconcile.yml env: does not map every bot.MARKETS code",
+        )
+        wrong = {c: env[c] for c in codes if env.get(c) != c}
+        self.assertEqual(
+            wrong, {}, f"reconcile.yml wires these to the wrong secret: {wrong}"
+        )
+        for code in self.HI_CODES:
+            self.assertEqual(env.get(code), code, f"reconcile.yml: {code} not wired")
+        # check_secrets.py must keep gating this step (that gate is what
+        # caught the original missing-webhook incident).
+        self.assertIn("run: python check_secrets.py", text)
+        # H/I are downgraded to a warning while their demo Signal Bots do
+        # not exist, so a not-yet-created bot cannot switch off the A-G
+        # reconciliation this workflow exists for. The workflow carries a
+        # dated TODO to delete the line once the bots/secrets exist, so
+        # ABSENT is a valid end state - but a PRESENT line must be exactly
+        # H,I (a typo such as "H.1" would silently re-block A-G).
+        warn = re.search(r"CHECK_SECRETS_WARN_STRATEGIES:\s*(\S+)", text)
+        if warn is not None:
+            warn_only = {
+                s.strip().upper() for s in warn.group(1).split(",") if s.strip()
+            }
+            self.assertEqual(
+                warn_only, {"H", "I"}, "reconcile.yml: unexpected warn-only list"
+            )
+
+    def test_32_reconcile_bot_config_covers_every_market_pair(self):
+        import reconcile_3commas as R
+
+        expected = {f"{strategy}:{symbol}" for strategy, symbol in market_pairs()}
+        self.assertEqual(len(expected), 18, "bot.MARKETS pair count changed")
+        self.assertEqual(set(R.BOT_CONFIG), expected)
+        for strategy, symbol in market_pairs():
+            key = f"{strategy}:{symbol}"
+            cfg = R.BOT_CONFIG[key]
+            self.assertEqual(
+                cfg["name_substr"],
+                bot._BOT_NAME_PREFIX[(strategy, symbol)],
+                f"BOT_CONFIG[{key}] disagrees with bot._BOT_NAME_PREFIX",
+            )
+            base = symbol.removesuffix("USDT")
+            self.assertEqual(cfg["pair"], f"USDT_{base}")
+            self.assertEqual(R.normalize_pair(cfg["pair"]), symbol)
+            deal = {
+                "signalBot": {"name": f"{cfg['name_substr']} - custom suffix"},
+                "pair": cfg["pair"],
+            }
+            self.assertTrue(R.deal_matches_strategy(deal, cfg), key)
+            # the pair gate is real: same bot name, another coin -> no match
+            self.assertFalse(
+                R.deal_matches_strategy(dict(deal, pair="USDT_BTC"), cfg), key
+            )
+        # swing-mode confirmation counts must stay in step with bot.py
+        self.assertEqual(
+            R.CONFIRM_N_BY_STRATEGY, {"D": bot.D_CONFIRM_N, "H": bot.H_CONFIRM_N}
+        )
+
+    def test_33_journal_bot_name_map_covers_every_market_pair(self):
+        import journal
+
+        by_prefix = {}
+        for name, info in journal.BOT_NAME_TO_STRATEGY.items():
+            by_prefix.setdefault(name.split(" - ")[0], set()).add(info)
+        for strategy, symbol in market_pairs():
+            prefix = bot._BOT_NAME_PREFIX[(strategy, symbol)]
+            self.assertEqual(
+                by_prefix.get(prefix),
+                {(strategy, symbol)},
+                f"journal.BOT_NAME_TO_STRATEGY: {prefix} must map to exactly "
+                f"{(strategy, symbol)}",
+            )
+            exact = next(
+                name
+                for name in journal.BOT_NAME_TO_STRATEGY
+                if name.startswith(prefix + " - ")
+            )
+            self.assertEqual(
+                journal._parse_bot_name({"signalBot": {"name": exact}}),
+                (strategy, symbol),
+            )
+            # a custom suffix after the prefix still resolves: 3Commas bot
+            # names are free text, only the prefix is contractual
+            self.assertEqual(
+                journal._parse_bot_name(
+                    {"signalBot": {"name": f"{prefix} - my own suffix 2026"}}
+                ),
+                (strategy, symbol),
+            )
+        self.assertIsNone(
+            journal._parse_bot_name({"signalBot": {"name": "Z-SOL - unknown bot"}})
+        )
+
+    def test_34_check_secrets_required_codes_exact(self):
+        expected = set()
+        for symbol in ("SOLUSDT", "XRPUSDT"):
+            base = symbol.removesuffix("USDT")
+            for code in (
+                f"{base}_ENTER_LONG",
+                f"{base}_ENTER_SHORT",
+                f"{base}_EXIT_ALL",
+            ):
+                expected.add(("A", symbol, code))
+            for letter in ("B", "C", "D", "E", "G"):
+                for code in (
+                    f"{letter}_{base}_ENTER_LONG",
+                    f"{letter}_{base}_ENTER_SHORT",
+                    f"{letter}_{base}_EXIT_ALL",
+                ):
+                    expected.add((letter, symbol, code))
+            for letter in ("F", "H"):
+                for code in (
+                    f"{letter}_{base}_ENTER_LONG",
+                    f"{letter}_{base}_ENTER_SHORT",
+                ):
+                    expected.add((letter, symbol, code))
+            for code in (
+                f"I_{base}_ENTER_LONG",
+                f"I_{base}_ENTER_SHORT",
+                f"I_{base}_EXIT_ALL",
+            ):
+                expected.add(("I", symbol, code))
+        got = set(check_secrets.get_required_codes())
+        self.assertEqual(got, expected)
+        self.assertEqual(len(got), 50)
+        self.assertFalse([c for _s, _y, c in got if c.startswith("H_SOL_EXIT")])
+
+    def test_35_check_secrets_warn_only_contract(self):
+        """The default stays strict (exit 1); only the strategies named in
+        CHECK_SECRETS_WARN_STRATEGIES are downgraded to a reported warning."""
+        codes = all_market_codes()
+        saved_env = {c: os.environ.get(c) for c in codes}
+        saved_warn = os.environ.get("CHECK_SECRETS_WARN_STRATEGIES")
+        saved_log = check_secrets.LOG_FILE
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                log_path = os.path.join(td, "trades.log")
+                check_secrets.LOG_FILE = log_path  # never touch the real log
+                for c in codes:
+                    os.environ[c] = "present-for-test"  # presence only, never sent
+                os.environ.pop("CHECK_SECRETS_WARN_STRATEGIES", None)
+                self.assertEqual(check_secrets.main(), 0)  # nothing missing
+                for strategy, _symbol, code in check_secrets.get_required_codes():
+                    if strategy in ("H", "I"):
+                        os.environ.pop(code, None)
+                self.assertEqual(check_secrets.main(), 1)  # strict default
+                os.environ["CHECK_SECRETS_WARN_STRATEGIES"] = "H,I"
+                self.assertEqual(check_secrets.main(), 0)  # 10 H/I downgraded
+                with open(log_path, encoding="utf-8") as f:
+                    self.assertIn("WARN - 10 code(s) missing", f.read())
+                os.environ.pop("SOL_ENTER_LONG", None)  # a required A-G code
+                self.assertEqual(check_secrets.main(), 1)
+                with open(log_path, encoding="utf-8") as f:
+                    self.assertIn("SOL_ENTER_LONG", f.read())
+        finally:
+            check_secrets.LOG_FILE = saved_log
+            for c, v in saved_env.items():
+                if v is None:
+                    os.environ.pop(c, None)
+                else:
+                    os.environ[c] = v
+            if saved_warn is None:
+                os.environ.pop("CHECK_SECRETS_WARN_STRATEGIES", None)
+            else:
+                os.environ["CHECK_SECRETS_WARN_STRATEGIES"] = saved_warn
 
 
 if __name__ == "__main__":

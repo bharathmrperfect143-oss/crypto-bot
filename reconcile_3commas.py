@@ -82,9 +82,26 @@ BOT_CONFIG = {
     "F:XRPUSDT": {"name_substr": "F-XRP",     "bot_id": None, "pair": "USDT_XRP"},
     "G:SOLUSDT": {"name_substr": "G-SOL",     "bot_id": None, "pair": "USDT_SOL"},
     "G:XRPUSDT": {"name_substr": "G-XRP",     "bot_id": None, "pair": "USDT_XRP"},
+    # 2026-12-16: H and I added with the bot.py commit that registered them
+    # (bot._BOT_NAME_PREFIX holds the identical substrings, on purpose).
+    # Their demo Signal Bots do not exist yet, so until they do every run
+    # reports 0 live deals for these four keys - which is CORRECT (the bot is
+    # flat and 3Commas has nothing), not a mismatch.
+    "H:SOLUSDT": {"name_substr": "H-SOL",     "bot_id": None, "pair": "USDT_SOL"},
+    "H:XRPUSDT": {"name_substr": "H-XRP",     "bot_id": None, "pair": "USDT_XRP"},
+    "I:SOLUSDT": {"name_substr": "I-SOL",     "bot_id": None, "pair": "USDT_SOL"},
+    "I:XRPUSDT": {"name_substr": "I-XRP",     "bot_id": None, "pair": "USDT_XRP"},
 }
 
-D_CONFIRM_N = 8
+# Strategies that are ALWAYS in a position (swing mode: a flip IS the exit)
+# and therefore carry a confirmation streak. A streak that reached the
+# confirmation count while still flat and never fired is a silent failure -
+# the signal existed but the order never became a deal.
+# MUST equal bot.D_CONFIRM_N / bot.H_CONFIRM_N (the same deliberate
+# duplication convention as BOT_CONFIG above: this tool stays standalone so
+# it can run even when bot.py cannot be imported).
+CONFIRM_N_BY_STRATEGY = {"D": 8, "H": 8}
+D_CONFIRM_N = CONFIRM_N_BY_STRATEGY["D"]
 
 
 def log(level, msg):
@@ -426,13 +443,14 @@ def main():
         else:
             healthy += 1
 
-        if (strategy == "D"
+        confirm_n = CONFIRM_N_BY_STRATEGY.get(strategy)
+        if (confirm_n
                 and believed_pos == 0
                 and trades_count == 0
                 and st.get("streak_len") is not None
-                and st["streak_len"] >= D_CONFIRM_N
+                and st["streak_len"] >= confirm_n
                 and not st.get("streak_fired", False)):
-            silent_stucks.append((key, st["streak_len"]))
+            silent_stucks.append((key, st["streak_len"], confirm_n))
 
     log("INFO", f"summary: healthy={healthy}, mismatches={len(mismatches)}, "
         f"silent-stuck={len(silent_stucks)}, "
@@ -450,9 +468,9 @@ def main():
                         f"identical to one correctly sitting flat.")
 
     if silent_stucks:
-        log("WARN", f"{len(silent_stucks)} strategy D instance(s) stuck:")
-        for key, sl in silent_stucks:
-            log("WARN", f"  {key}: streak={sl}/{D_CONFIRM_N}, pos=0")
+        log("WARN", f"{len(silent_stucks)} swing strategy instance(s) stuck:")
+        for key, sl, cn in silent_stucks:
+            log("WARN", f"  {key}: streak={sl}/{cn}, pos=0, never fired")
 
     if mismatches:
         log("FAIL", f"{len(mismatches)} mismatch(es):")
