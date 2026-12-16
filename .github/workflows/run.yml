@@ -119,6 +119,34 @@ jobs:
           DRY_RUN:           ${{ github.event.inputs.dry_run }}
         run: python bot.py
 
+      # Real-time P/L backfill (2026-12-16, Option B): 3Commas closes a
+      # deal as soon as the position exits, whereas daily journal.yml left
+      # closed P/L unpopulated for up to 24h. Running collect here when
+      # unresolved "sent" rows exist lets Save state persist state.json
+      # and updated P/L together in one commit without workflow races.
+      - name: Backfill P/L from 3Commas (real-time journal)
+
+        if: ${{ !cancelled() }}
+        env:
+          THREECOMMAS_API_KEY:    ${{ secrets.THREECOMMAS_API_KEY }}
+          THREECOMMAS_API_SECRET: ${{ secrets.THREECOMMAS_API_SECRET }}
+        run: |
+          if [ ! -f trades_journal.csv ]; then
+            echo "journal: no trades_journal.csv yet - nothing to backfill"
+            exit 0
+          fi
+          if [ -z "${THREECOMMAS_API_KEY:-}" ] || [ -z "${THREECOMMAS_API_SECRET:-}" ]; then
+            echo "journal: API keys not set - skipping real-time backfill"
+            exit 0
+          fi
+          n=$(python -c "import csv; print(sum(1 for r in csv.DictReader(open('trades_journal.csv', newline='', encoding='utf-8')) if r.get('status') == 'sent'))" 2>/dev/null || echo 0)
+          if [ "${n:-0}" -gt 0 ]; then
+            echo "journal: $n unresolved sent row(s) - fetching closed deals"
+            python journal.py collect || true
+          else
+            echo "journal: 0 sent rows - skipping the deals API call"
+          fi
+
       - name: Save state
 
         if: always()
