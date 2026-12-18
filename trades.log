@@ -25432,3 +25432,27 @@
 2026-12-18 21:27:23 IST  I/XRPUSDT: holding SHORT. sig +0  trades 4  waiting +0
 2026-12-18 21:27:23 IST  done
 2026-12-18 21:27:23 IST    STALENESS: OK - worst last_ms is 0.0h behind (threshold 1h, 18 strategies checked)
+2026-12-18 21:33:04 IST  ============================================================
+2026-12-18 21:33:05 IST  A/SOLUSDT: flat. brick 57.3730  channel 54.3959 .. 124.2368
+2026-12-18 21:33:05 IST  A/XRPUSDT: flat. brick 0.7868  channel 0.7264 .. 1.6590
+2026-12-18 21:33:06 IST  B/SOLUSDT: holding SHORT. fast -1  slow -1  brick 55.6974  trades 5
+2026-12-18 21:33:07 IST  B/XRPUSDT: flat. fast +1  slow -1  brick 0.7579  trades 4
+2026-12-18 21:33:07 IST  C/SOLUSDT: holding SHORT. fast -1  slow -1  brick 55.6974  trades 5
+2026-12-18 21:33:08 IST  C/XRPUSDT: flat. fast +1  slow -1  brick 0.7579  trades 2
+2026-12-18 21:33:09 IST  D/SOLUSDT: holding LONG. dir -1  brick 56.2024  trades 21  streak 4/8
+2026-12-18 21:33:09 IST  D/XRPUSDT: holding LONG. dir +1  brick 0.7660  trades 25  streak 2/8
+2026-12-18 21:33:10 IST  E/SOLUSDT: flat. renko +1  ha -1  trades 3
+2026-12-18 21:33:10 IST  E/XRPUSDT: flat. renko +1  ha -1  trades 3
+2026-12-18 21:33:11 IST  F/SOLUSDT: holding SHORT. renko -1  ha +0  trades 3
+2026-12-18 21:33:12 IST  F/XRPUSDT: LONG entry at 0.7667 (was -1)
+2026-12-18 21:33:12 IST    SENT F/XRPUSDT ENTER-LONG  amount=1000 USDT  (http 200)
+2026-12-18 21:33:13 IST    journal: funding unavailable for XRPUSDT (HTTPError)
+2026-12-18 21:33:16 IST  F/XRPUSDT: holding LONG. renko +1  ha +0  trades 4
+2026-12-18 21:33:16 IST  G/SOLUSDT: flat. renko +1  ha -1  trades 2
+2026-12-18 21:33:17 IST  G/XRPUSDT: holding LONG. renko -1  ha -1  trades 3
+2026-12-18 21:33:18 IST  H/SOLUSDT: flat(pre-first-entry). dir -1  brick 55.3669  trades 0  streak 1/8
+2026-12-18 21:33:18 IST  H/XRPUSDT: flat(pre-first-entry). dir -1  brick 0.7517  trades 0  streak 5/8
+2026-12-18 21:33:19 IST  I/SOLUSDT: holding SHORT. sig -1  trades 4  waiting +0
+2026-12-18 21:33:20 IST  I/XRPUSDT: holding SHORT. sig -1  trades 4  waiting +0
+2026-12-18 21:33:20 IST  done
+2026-12-18 21:33:20 IST    STALENESS: OK - worst last_ms is 0.0h behind (threshold 1h, 18 strategies checked)
