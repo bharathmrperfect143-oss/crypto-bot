@@ -484,12 +484,12 @@
     ],
     "anchor": 4.049573503856028,
     "direction": 1,
-    "last_ms": 1797559020000,
+    "last_ms": 1797559140000,
     "position": 0,
     "best": 0.0,
     "trades": 2,
     "hour_bucket": 499321,
-    "hour_close": 56.19,
+    "hour_close": 56.17,
     "last_eval_ms": 1797555786016,
     "last_eval_hour": 56.52
   },
@@ -978,7 +978,7 @@
     ],
     "anchor": -0.23977737851779077,
     "direction": 1,
-    "last_ms": 1797559020000,
+    "last_ms": 1797559140000,
     "position": 0,
     "best": 0.0,
     "trades": 4,
@@ -1166,13 +1166,13 @@
     "f_direction": 1,
     "s_anchor": 3.980696041800689,
     "s_direction": -1,
-    "last_ms": 1797559020000,
+    "last_ms": 1797559140000,
     "position": -1,
     "best": 53.5345953262826,
     "trades": 5,
     "prev_agree": -1,
     "hour_bucket": 499321,
-    "hour_close": 56.19,
+    "hour_close": 56.17,
     "last_eval_ms": 1797555786816,
     "last_eval_hour": 56.52,
     "pending": 0
@@ -1356,7 +1356,7 @@
     "f_direction": 1,
     "s_anchor": -0.30042988994722103,
     "s_direction": -1,
-    "last_ms": 1797559020000,
+    "last_ms": 1797559140000,
     "position": 0,
     "best": 0.0,
     "trades": 4,
@@ -1546,13 +1546,13 @@
     "f_direction": 1,
     "s_anchor": 3.980696041800689,
     "s_direction": -1,
-    "last_ms": 1797559020000,
+    "last_ms": 1797559140000,
     "position": -1,
     "best": 53.5345953262826,
     "trades": 5,
     "prev_agree": -1,
     "hour_bucket": 499321,
-    "hour_close": 56.2,
+    "hour_close": 56.17,
     "price_history": [
       74.21,
       74.55,
@@ -2458,7 +2458,7 @@
     "f_direction": 1,
     "s_anchor": -0.30042988994722103,
     "s_direction": -1,
-    "last_ms": 1797559020000,
+    "last_ms": 1797559140000,
     "position": 0,
     "best": 0.0,
     "trades": 2,
@@ -3326,13 +3326,13 @@
     ],
     "anchor": 4.0289595778289495,
     "direction": -1,
-    "last_ms": 1797559020000,
+    "last_ms": 1797559140000,
     "position": 1,
     "trades": 21,
     "streak_dir": 1,
     "streak_len": 12,
     "hour_bucket": 499321,
-    "hour_close": 56.19,
+    "hour_close": 56.17,
     "streak_fired": true,
     "last_eval_ms": 1797555788422,
     "last_eval_hour": 56.52
@@ -3472,7 +3472,7 @@
     ],
     "anchor": -0.2576137722626628,
     "direction": 1,
-    "last_ms": 1797559020000,
+    "last_ms": 1797559140000,
     "position": 1,
     "trades": 25,
     "streak_dir": 1,
@@ -6108,8 +6108,8 @@
     "hour_open": 56.52,
     "hour_high": 56.66,
     "hour_low": 56.17,
-    "hour_close": 56.2,
-    "hour_minutes": 58,
+    "hour_close": 56.18,
+    "hour_minutes": 60,
     "hour_closes": [
       56.52,
       56.62,
@@ -6168,9 +6168,11 @@
       56.31,
       56.28,
       56.24,
-      56.2
+      56.2,
+      56.2,
+      56.18
     ],
-    "last_ms": 1797559020000,
+    "last_ms": 1797559140000,
     "last_eval_ms": 1797555789216,
     "last_eval_hour": 56.52,
     "pending_exit": false
@@ -8720,8 +8722,8 @@
     "hour_open": 56.52,
     "hour_high": 56.66,
     "hour_low": 56.17,
-    "hour_close": 56.2,
-    "hour_minutes": 58,
+    "hour_close": 56.18,
+    "hour_minutes": 60,
     "hour_closes": [
       56.52,
       56.62,
@@ -8780,9 +8782,11 @@
       56.31,
       56.28,
       56.24,
-      56.2
+      56.2,
+      56.2,
+      56.18
     ],
-    "last_ms": 1797559020000,
+    "last_ms": 1797559140000,
     "last_eval_ms": 1797555790015,
     "last_eval_hour": 56.52,
     "pending_exit": false
@@ -11305,8 +11309,8 @@
     "hour_open": 56.52,
     "hour_high": 56.66,
     "hour_low": 56.17,
-    "hour_close": 56.2,
-    "hour_minutes": 58,
+    "hour_close": 56.18,
+    "hour_minutes": 60,
     "hour_closes": [
       56.52,
       56.62,
@@ -11365,9 +11369,11 @@
       56.31,
       56.28,
       56.24,
-      56.2
+      56.2,
+      56.2,
+      56.18
     ],
-    "last_ms": 1797559020000,
+    "last_ms": 1797559140000,
     "last_eval_ms": 1797555790821,
     "last_eval_hour": 56.52,
     "pending_exit": false
@@ -13890,8 +13896,8 @@
     "hour_open": 0.7732,
     "hour_high": 0.775,
     "hour_low": 0.7714,
-    "hour_close": 0.7717,
-    "hour_minutes": 58,
+    "hour_close": 0.7716,
+    "hour_minutes": 60,
     "hour_closes": [
       0.7739,
       0.7747,
@@ -13950,9 +13956,11 @@
       0.7731,
       0.7726,
       0.772,
-      0.7717
+      0.7717,
+      0.7719,
+      0.7716
     ],
-    "last_ms": 1797559020000,
+    "last_ms": 1797559140000,
     "last_eval_ms": 1797555789617,
     "last_eval_hour": 0.7733,
     "pending_exit": false
@@ -16502,8 +16510,8 @@
     "hour_open": 0.7732,
     "hour_high": 0.775,
     "hour_low": 0.7714,
-    "hour_close": 0.7717,
-    "hour_minutes": 58,
+    "hour_close": 0.7716,
+    "hour_minutes": 60,
     "hour_closes": [
       0.7739,
       0.7747,
@@ -16562,9 +16570,11 @@
       0.7731,
       0.7726,
       0.772,
-      0.7717
+      0.7717,
+      0.7719,
+      0.7716
     ],
-    "last_ms": 1797559020000,
+    "last_ms": 1797559140000,
     "last_eval_ms": 1797555790422,
     "last_eval_hour": 0.7733,
     "pending_exit": false
@@ -19087,8 +19097,8 @@
     "hour_open": 0.7732,
     "hour_high": 0.775,
     "hour_low": 0.7714,
-    "hour_close": 0.7717,
-    "hour_minutes": 58,
+    "hour_close": 0.7716,
+    "hour_minutes": 60,
     "hour_closes": [
       0.7739,
       0.7747,
@@ -19147,9 +19157,11 @@
       0.7731,
       0.7726,
       0.772,
-      0.7717
+      0.7717,
+      0.7719,
+      0.7716
     ],
-    "last_ms": 1797559020000,
+    "last_ms": 1797559140000,
     "last_eval_ms": 1797555791219,
     "last_eval_hour": 0.7733,
     "pending_exit": false
@@ -19218,7 +19230,7 @@
     ],
     "anchor": 4.049661415131132,
     "direction": 1,
-    "last_ms": 1797559020000,
+    "last_ms": 1797559140000,
     "position": 0,
     "trades": 0,
     "streak_dir": 1,
@@ -19229,7 +19241,7 @@
       "count": 1433
     },
     "hour_bucket": 499321,
-    "hour_close": 56.19,
+    "hour_close": 56.18,
     "last_eval_ms": 1797555791618,
     "last_eval_hour": 56.52
   },
@@ -19297,7 +19309,7 @@
     ],
     "anchor": -0.24975885379663207,
     "direction": 1,
-    "last_ms": 1797559020000,
+    "last_ms": 1797559140000,
     "position": 0,
     "trades": 0,
     "streak_dir": -1,
@@ -19308,7 +19320,7 @@
       "count": 1387
     },
     "hour_bucket": 499321,
-    "hour_close": 0.7717,
+    "hour_close": 0.7716,
     "last_eval_ms": 1797555792022,
     "last_eval_hour": 0.7733
   },
@@ -19513,14 +19525,16 @@
       56.31,
       56.28,
       56.24,
-      56.19
+      56.19,
+      56.2,
+      56.18
     ],
     "hour_open": 56.52,
     "hour_high": 56.66,
     "hour_low": 56.17,
-    "hour_close": 56.19,
-    "hour_minutes": 58,
-    "last_ms": 1797559020000,
+    "hour_close": 56.18,
+    "hour_minutes": 60,
+    "last_ms": 1797559140000,
     "last_eval_ms": 1797555792423,
     "last_eval_hour": 56.52
   },
@@ -19725,14 +19739,16 @@
       0.7731,
       0.7726,
       0.772,
-      0.7717
+      0.7717,
+      0.7719,
+      0.7716
     ],
     "hour_open": 0.7732,
     "hour_high": 0.775,
     "hour_low": 0.7714,
-    "hour_close": 0.7717,
-    "hour_minutes": 58,
-    "last_ms": 1797559020000,
+    "hour_close": 0.7716,
+    "hour_minutes": 60,
+    "last_ms": 1797559140000,
     "last_eval_ms": 1797555792826,
     "last_eval_hour": 0.7733
   }
