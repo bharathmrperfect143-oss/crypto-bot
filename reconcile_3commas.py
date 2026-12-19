@@ -389,6 +389,39 @@ def reconcile_xs(state_xs, xs_deals, now_ms):
     return (healthy, mismatches, starved, None)
 
 
+def mask_secrets(obj):
+    """Replace every credential-looking value with a masked placeholder.
+
+    2026-12-20: the diagnostic lines below used to print the raw
+    /open_api/strategies/live item, which contains the Signal Bot's
+    ORDER CODE ("code") - a credential that can place a trade on the
+    account. The repository and its Actions logs are PUBLIC, so those
+    lines leaked a live credential. Every secret-looking field is now
+    replaced by "<masked len=N>" before it is printed.
+    """
+    hints = ("code", "secret", "token", "key", "webhook", "password",
+             "passphrase", "signature")
+
+    def _mask(v):
+        s = str(v)
+        return f"<masked len={len(s)}>"
+
+    def _walk(o):
+        if isinstance(o, dict):
+            out = {}
+            for k, v in o.items():
+                if any(h in str(k).lower() for h in hints):
+                    out[k] = _mask(v)
+                else:
+                    out[k] = _walk(v)
+            return out
+        if isinstance(o, list):
+            return [_walk(v) for v in o]
+        return o
+
+    return _walk(obj)
+
+
 def main():
     log("INFO", "starting reconciliation against 3Commas v2")
     log("INFO", f"using base URL: {API_BASE}")
@@ -419,7 +452,7 @@ def main():
                        for d in actual[:50]})
         log("INFO", f"distinct (name, pair) seen: {names}")
         log("INFO", f"first item keys: {sorted(actual[0].keys())}")
-        log("INFO", f"first item sample: {json.dumps(actual[0], default=str)[:300]}")
+        log("INFO", f"first item sample: {json.dumps(mask_secrets(actual[0]), default=str)[:300]}")
         # Show nested structures - top-level name is missing in v2, bot
         # info is inside signalBot or profileStrategies dicts.
         first = actual[0]
@@ -427,9 +460,9 @@ def main():
             nested = first.get(nested_field)
             if isinstance(nested, dict):
                 log("INFO", f"first.{nested_field} keys: {sorted(nested.keys())}")
-                log("INFO", f"first.{nested_field} content: {json.dumps(nested, default=str)[:400]}")
+                log("INFO", f"first.{nested_field} content: {json.dumps(mask_secrets(nested), default=str)[:400]}")
             elif nested is not None:
-                log("INFO", f"first.{nested_field} value: {nested!r}")
+                log("INFO", f"first.{nested_field} value: {mask_secrets(nested)!r}")
 
     actual_by_key = {key: [] for key in BOT_CONFIG}
     unmatched = []

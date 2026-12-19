@@ -4142,6 +4142,12 @@ def xs_execute_legs(legs, slot_ms, state, amount_usdt, dry_run=True, env=None, s
             if len(sent_log) > XS_MAX_SENT_LOG:
                 sent_log = sent_log[-XS_MAX_SENT_LOG:]
             pending.pop(sym, None)
+            # remember WHEN this position was confirmed - the drift repair
+            # needs it to tell "the order has not landed yet" apart from
+            # "the position is really gone"
+            conf = dict(state.get("confirmed_at") or {})
+            conf[sym] = int(now_ms)
+            state["confirmed_at"] = conf
             deal_id = ""
             if isinstance(deal, dict):
                 deal_id = str(deal.get("strategyId") or deal.get("id") or "")
@@ -4183,7 +4189,8 @@ def xs_execute_legs(legs, slot_ms, state, amount_usdt, dry_run=True, env=None, s
     return all_ok, actual_targets, sent_log
 
 
-def xs_drift_repair(believed, desired, pending, xs_deals, now_ms):
+def xs_drift_repair(believed, desired, pending, xs_deals, now_ms,
+                     confirmed_at=None):
     """Compare the bot's believed XS positions with the live 3Commas deals.
 
     Returns (legs, believed, pending, info).
@@ -4200,6 +4207,21 @@ def xs_drift_repair(believed, desired, pending, xs_deals, now_ms):
 
     A leg that is still inside its grace window is PENDING, not a phantom:
     it must not be re-sent inside that window (duplicate-entry risk).
+
+    confirmed_at (mutated in place) holds the timestamp of the last
+    CONFIRMED position per symbol. It is what separates the two cases
+    that look identical from the outside:
+      - the position was never confirmed (an old state file) -> it is a
+        phantom, drop the belief and re-enter it once,
+      - the position WAS confirmed and then disappeared from the live
+        list -> 3Commas does not really hold it any more. Re-entering
+        here is what opened three CRV shorts in five minutes on
+        2026-12-19, so the bot accepts reality instead: the belief goes
+        to 0, the leg runs under-exposed, and the next strategy
+        rebalance decides whether to enter it again.
+    Inside the grace window (XS_PENDING_GRACE_MIN) after the
+    confirmation nothing is touched at all - the position may simply not
+    have shown up yet.
     """
     believed = dict(believed or {})
     pending = dict(pending or {})
@@ -4233,6 +4255,26 @@ def xs_drift_repair(believed, desired, pending, xs_deals, now_ms):
         if not has_live and b != 0.0:
             if p and float(p.get("weight", 0.0)) == b:
                 # still inside the grace window - pending, not a phantom
+                continue
+            conf_ms = (confirmed_at or {}).get(sym)
+            if conf_ms is not None:
+                age_min = (int(now_ms) - int(conf_ms)) / 60000.0
+                if age_min < XS_PENDING_GRACE_MIN:
+                    info.append(
+                        f"{sym}: confirmed {age_min:.0f} min ago but not in the "
+                        "live list yet - waiting (no re-send inside the grace "
+                        "window)"
+                    )
+                    continue
+                believed[sym] = 0.0
+                if confirmed_at is not None:
+                    confirmed_at.pop(sym, None)
+                info.append(
+                    f"{sym}: the confirmed position is gone from 3Commas "
+                    f"({age_min:.0f} min after the confirmation) - accepting "
+                    "reality: the belief goes to 0 and the leg runs "
+                    "under-exposed until the next strategy rebalance"
+                )
                 continue
             believed[sym] = 0.0
             info.append(
@@ -4365,10 +4407,11 @@ def xs_drift_cycle(state, now_ms, amount_usdt, sender=None, verify=None,
         s: float(state.get("targets", {}).get(s, 0.0)) for s in XS_SYMBOLS
     }
     pending = dict(state.get("pending") or {})
+    confirmed_at = dict(state.get("confirmed_at") or {})
     before = (dict(believed), dict(pending))
 
     legs, believed, pending, info = xs_drift_repair(
-        believed, desired, pending, xs_deals, now_ms
+        believed, desired, pending, xs_deals, now_ms, confirmed_at
     )
     rlegs, believed, pending, info2 = xs_pending_retry_legs(
         believed, desired, pending, xs_deals, now_ms
@@ -4389,6 +4432,9 @@ def xs_drift_cycle(state, now_ms, amount_usdt, sender=None, verify=None,
         changed = True
 
     all_ok = True
+    # the confirmation times are written back BEFORE the legs run, so a
+    # confirmation made by xs_execute_legs() lands on the same map
+    state["confirmed_at"] = confirmed_at
     if merged:
         all_ok, actual_targets, sent_log = xs_execute_legs(
             merged, int(now_ms), state, amount_usdt, dry_run=False,
@@ -4398,6 +4444,9 @@ def xs_drift_cycle(state, now_ms, amount_usdt, sender=None, verify=None,
         pending = dict(state.get("pending") or pending)
         believed = actual_targets
         state["sent_signals"] = sent_log
+        merged_conf = dict(confirmed_at)
+        merged_conf.update(state.get("confirmed_at") or {})
+        state["confirmed_at"] = merged_conf
 
     # the belief and the pending map are written back even when no leg was
     # sent - e.g. when the retry cap gave up on a leg, the belief has to
@@ -4821,6 +4870,10 @@ def xs_run_once(
                 "intent": tgt,
                 # legs that 3Commas has not confirmed yet
                 "pending": dict(state.get("pending") or {}),
+                # when each position was last confirmed on 3Commas (the
+                # drift repair needs it to tell a settling position from a
+                # position that really is gone)
+                "confirmed_at": dict(state.get("confirmed_at") or {}),
                 "dry_run": dry_run,
             }
             if paper_mode:
