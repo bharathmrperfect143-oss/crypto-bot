@@ -99,6 +99,17 @@ from contextlib import contextmanager
 from datetime import datetime, timezone, timedelta
 import random
 
+# journal.py is the collector AND the row updater for trades_journal.csv
+# (same repo, same file, identical header). It is imported for
+# journal.update_signal() only - the XS path needs to write the 3Commas
+# deal id and the verification attempt onto its own journal row once the
+# leg has been verified. A missing/broken journal.py must never stop the
+# bot from trading, so the import is guarded.
+try:
+    import journal as _journal_mod
+except Exception:  # pragma: no cover - defensive only
+    _journal_mod = None
+
 # ---------------------------------------------------------------- config
 # strategy A - breakout (unchanged)
 A_BOX = 2.7  # renko brick as % of price
@@ -3362,6 +3373,15 @@ XS_HOUR_MS = 3_600_000
 XS_STALE_MAX_H = 4
 XS_LOCK_STALE_SEC = 600
 XS_DEFAULT_TRADE_USDT = 500.0
+# The emergency stop is a DEFAULT only. It is OFF in production by the
+# owner's explicit decision (2026-12-20, "keep SL=0 - it matches the
+# researched config"): the validated XS research run had NO emergency
+# stop, and a 10% hourly stop was measured as a heavy drag (forward
+# return +139.72% -> +8.56%, max drawdown -6.2% -> -60.5%). The live
+# consequence, stated plainly: while XS_EMERGENCY_SL_PCT=0 there is NO
+# per-leg loss cap on the live XS positions - the only remaining
+# controls are the 24h rebalance, the drift repair below, and the
+# hourly reconcile.
 XS_DEFAULT_EMERGENCY_SL_PCT = 0.10
 XS_MAX_SENT_LOG = 300
 XS_STATE_FILE = os.path.abspath(
@@ -3381,6 +3401,50 @@ XS_DRY_STATE_FILE = os.path.abspath(
 # how many rebalance records the paper log keeps (one per day -> 400 records
 # is ~16 months of forward evidence)
 XS_MAX_PAPER_LOG = 400
+
+# ---------------------------------------------------------------------------
+# LIVE-ENTRY VERIFICATION + SELF-HEAL (added 2026-12-20)
+#
+# On 2026-12-19 21:08Z XS went live for the first time and sent three
+# ENTER_SHORT legs (BTC / XRP / CRV). The wtalerts webhook answered HTTP 200
+# for all three, but 3Commas only ever created deals for BTC and XRP -
+# CRVUSDT was never opened. The XS path (unlike A..I, see
+# verify_entry_accepted() above) treated the webhook's HTTP 200 as
+# acceptance, wrote CRVUSDT into state_xs.json as a real position, and never
+# looked again: xs_compute_order_diff() only emits legs for symbols whose
+# TARGET CHANGED, so the missing leg could never be retried. The reconcile
+# job has been RED on "XS:CRVUSDT: bot believes SHORT but 3Commas has no
+# position" every 30 minutes since.
+#
+# Three parts:
+#   1. every live XS leg is VERIFIED against 3Commas before the bot records
+#      it as a position (xs_verify_leg_accepted()),
+#   2. every cycle the bot compares its belief with the live 3Commas deals
+#      and repairs the difference (xs_drift_repair()),
+#   3. a leg that could not be confirmed is remembered as PENDING and retried
+#      (bounded) instead of being silently dropped.
+#
+# FAIL-OPEN, NEVER FAIL-CLOSED INTO A DUPLICATE: when the 3Commas API is
+# unreachable or the credentials are missing, verification returns "unknown"
+# and the bot trusts the webhook - exactly the A..I semantics. Only a
+# COMPLETED query that finds no deal rejects the entry.
+# ---------------------------------------------------------------------------
+XS_VERIFY_TRIES = 3
+XS_VERIFY_WAIT_S = 6
+# a matching deal only counts as confirmation of THIS order if it was
+# created inside this window around the send
+XS_VERIFY_NEW_DEAL_WINDOW_MS = 120_000
+# an unconfirmed leg stays "pending" for this long - it is NOT a phantom yet
+# and must not be re-sent inside the window (duplicate-entry risk)
+XS_PENDING_GRACE_MIN = 30
+# minimum gap between two attempts of the same leg
+XS_PENDING_RETRY_SPACING_MIN = 15
+# after this many failed attempts the bot gives up on the leg
+XS_PENDING_MAX_ATTEMPTS = 3
+# the XS Signal Bot's name prefix - deliberately the SAME rule as
+# reconcile_3commas.py's XS_BOT_SUBSTR, so the bot and the reconcile job
+# agree on which live deals belong to XS
+XS_BOT_NAME_SUBSTR = "xs-"
 
 
 def xs_secret_names_for(symbol):
@@ -3522,6 +3586,212 @@ def xs_post_wtalerts(code, amount_usdt, label, dry_run=True, webhook_url=WEBHOOK
         if attempt < 2:
             time.sleep(2.0 * (attempt + 1))
     return False
+
+
+# ---------------------------------------------------------------------------
+# XS live-state helpers (verification + drift repair, 2026-12-20)
+# ---------------------------------------------------------------------------
+
+_xs_verify_warned_no_creds = False
+
+
+def xs_normalize_pair(p):
+    """'USDT_CRV' / 'CRV/USDT' / 'CRVUSDT' -> 'CRVUSDT'.
+
+    Same rule as reconcile_3commas.normalize_pair(), on purpose: the bot
+    and the reconcile job must agree on what a pair name is.
+    """
+    s = str(p or "").upper().replace("_", "").replace("/", "").replace("-", "")
+    for quote in ("USDT", "USDC", "BUSD", "USD"):
+        if s.startswith(quote) and len(s) > len(quote):
+            return s[len(quote):] + quote
+    return s
+
+
+def xs_bot_name_of(deal):
+    """Signal-bot name of a live deal.
+
+    Mirrors reconcile_3commas.get_bot_name() (same field order, same
+    fallbacks) so both sides of the reconciliation identify the XS bot
+    the same way.
+    """
+    for f in ("name", "bot_name", "strategy_name", "title"):
+        if deal.get(f):
+            return str(deal[f])
+    sig = deal.get("signalBot") or {}
+    if isinstance(sig, dict):
+        for f in ("name", "title", "botName"):
+            if sig.get(f):
+                return str(sig[f])
+    return ""
+
+
+def xs_fetch_live_xs_deals(fetch=None):
+    """Live 3Commas deals that belong to the XS Signal Bot.
+
+    Returns the filtered list, or None when the live state could not be
+    read at all (missing credentials, network error, API error). None
+    means UNKNOWN - the caller must not repair a belief it cannot
+    verify, otherwise a temporary API outage would make the bot close
+    real positions.
+    """
+    if fetch is None:
+        if not THREECOMMAS_API_KEY or not THREECOMMAS_API_SECRET:
+            return None
+        deals = _fetch_live_deals()
+    else:
+        deals = fetch()
+    if deals is None:
+        return None
+    return [
+        d for d in deals
+        if isinstance(d, dict)
+        and XS_BOT_NAME_SUBSTR in xs_bot_name_of(d).lower()
+    ]
+
+
+def _xs_deal_created_ms(deal):
+    """Creation time of a live deal in ms, or None when the API does not
+    expose one."""
+    for f in ("createdAt", "created_at", "enteredAt", "activatedAt",
+              "startedAt", "created"):
+        v = deal.get(f)
+        if v in (None, "", 0):
+            continue
+        if isinstance(v, (int, float)):
+            x = float(v)
+            if x > 1e12:      # milliseconds
+                return int(x)
+            if x > 1e9:       # seconds
+                return int(x * 1000)
+            return None
+        s = str(v).strip()
+        if s.endswith("Z"):
+            s = s[:-1] + "+00:00"
+        try:
+            return int(datetime.fromisoformat(s).timestamp() * 1000)
+        except Exception:
+            continue
+    return None
+
+
+def xs_verify_leg_accepted(symbol, tries=XS_VERIFY_TRIES, wait_s=XS_VERIFY_WAIT_S,
+                           since_ms=None, expect_open=True, fetch=None):
+    """Confirm a live XS leg really landed on 3Commas.
+
+    Returns (confirmed: bool, deal: dict | None):
+
+      (True,  deal)  a matching deal exists (an entry) / is gone (an exit)
+      (True,  None)  UNKNOWN - the 3Commas API could not be reached, or the
+                     credentials are missing. The webhook result is trusted
+                     (fail-open), exactly like verify_entry_accepted() for
+                     A..I: rejecting here would risk a DUPLICATE order when
+                     the original order actually succeeded and only the
+                     CHECK failed.
+      (False, None)  REJECTED - a real query completed and found no
+                     matching deal, so the order did NOT happen.
+
+    since_ms is the earliest send time a matching deal may have come
+    from: the send time of this attempt, or - for a retry - the time of
+    the FIRST attempt, so an order that landed on attempt 1 is still
+    found when attempt 2 is being checked.
+
+    expect_open=False checks the opposite of an entry: that the position
+    is GONE (used for EXIT_ALL legs).
+
+    The matching deal must also be NEW - created inside
+    XS_VERIFY_NEW_DEAL_WINDOW_MS around the send - so a stale
+    pre-existing deal on the same pair cannot be mistaken for the
+    confirmation of the order we just sent. When the API does not expose a
+    creation time at all, the pair-level match is the only evidence
+    available and is accepted, because rejecting on a missing field
+    would be a false rejection.
+    """
+    global _xs_verify_warned_no_creds
+    if not THREECOMMAS_API_KEY or not THREECOMMAS_API_SECRET:
+        if not _xs_verify_warned_no_creds:
+            print(
+                "  XS verify: THREECOMMAS_API_KEY/SECRET not set - live XS "
+                "verification is DISABLED, trusting the webhook http status "
+                "only (the exact gap that caused the 2026-12-19 CRV incident)"
+            )
+            _xs_verify_warned_no_creds = True
+        return True, None
+
+    if since_ms is None:
+        since_ms = int(time.time() * 1000)
+    lo = int(since_ms) - XS_VERIFY_NEW_DEAL_WINDOW_MS
+    hi = int(time.time() * 1000) + XS_VERIFY_NEW_DEAL_WINDOW_MS
+
+    any_query_ok = False
+    for attempt in range(tries):
+        deals = (fetch or _fetch_live_deals)()
+        if deals is not None:
+            any_query_ok = True
+            matching = []
+            for d in deals:
+                if not isinstance(d, dict):
+                    continue
+                if XS_BOT_NAME_SUBSTR not in xs_bot_name_of(d).lower():
+                    continue
+                pair = xs_normalize_pair(d.get("pair") or d.get("market"))
+                if pair != symbol:
+                    continue
+                matching.append(d)
+            if not expect_open:
+                # EXIT_ALL: the position must be GONE
+                if not matching:
+                    return True, None
+            else:
+                for d in matching:
+                    created = _xs_deal_created_ms(d)
+                    if created is None:
+                        return True, d
+                    if lo <= created <= hi:
+                        return True, d
+                # a matching deal exists but is OLDER than this leg - it
+                # cannot be the order we just sent
+        if attempt < tries - 1:
+            time.sleep(wait_s)
+
+    if not any_query_ok:
+        print(
+            f"  XS verify: {symbol} - could not reach 3Commas in {tries} "
+            "attempts (network/API error, not a real rejection) - trusting "
+            "the webhook result instead of blocking the entry"
+        )
+        return True, None
+    if not expect_open:
+        print(
+            f"  XS verify: {symbol} - EXIT_ALL was sent but the position is "
+            f"still open on 3Commas after {tries} checks - treating the exit "
+            "as NOT confirmed"
+        )
+        return False, None
+    print(
+        f"  XS verify: {symbol} - webhook returned OK but no matching deal "
+        f"found on 3Commas after {tries} checks - treating the entry as NOT "
+        "confirmed"
+    )
+    return False, None
+
+
+def xs_last_close(symbol):
+    """Last completed 1h close for ONE symbol (single API call).
+
+    Used only when a repair confirms a position outside the hourly
+    cycle, so the state carries a sane entry price right away.
+    """
+    try:
+        mp = xs_fetch_1h_history(symbol, 2)
+    except Exception:
+        return None
+    if not mp:
+        return None
+    try:
+        return float(mp[max(mp)])
+    except Exception:
+        return None
 
 
 def xs_fetch_1h_history(symbol, total_bars=XS_HISTORY_BARS):
@@ -3751,16 +4021,93 @@ def xs_journal_signal(sym, leg_act, amount_usdt, ok, dry_run):
         return None
 
 
-def xs_execute_legs(legs, slot_ms, state, amount_usdt, dry_run=True, env=None, sender=None):
+def xs_journal_update(signal_id, **kwargs):
+    """Update one XS journal row (status / deal_id / verify_attempt / notes).
+
+    Uses journal.update_signal() - the same writer the collector uses, on
+    the same file with the same header - so the row keeps the exact journal
+    schema. Never raises: a journal failure must not stop a trade.
+    """
+    if not signal_id:
+        return False
+    if _journal_mod is None:
+        print("  XS journal update skipped: journal module not importable")
+        return False
+    try:
+        return bool(_journal_mod.update_signal(signal_id, **kwargs))
+    except Exception as e:
+        print(
+            f"  XS journal update failed for {signal_id}: "
+            f"{type(e).__name__}: {e} - trade unaffected"
+        )
+        return False
+
+
+def _xs_mark_pending(pending, sym, leg_act, post_w, now_ms):
+    """Remember a leg that did not land on 3Commas.
+
+    The leg stays OUT of the belief until 3Commas really shows the
+    position, and it is retried (bounded) by xs_pending_retry_legs().
+    """
+    prev = pending.get(sym) or {}
+    attempts = int(prev.get("attempts", 0)) + 1
+    pending[sym] = {
+        "action": leg_act,
+        "weight": float(post_w),
+        "attempts": attempts,
+        "first_ts_ms": int(prev.get("first_ts_ms") or now_ms),
+        "last_ts_ms": int(now_ms),
+    }
+    return pending[sym]
+
+
+def xs_execute_legs(legs, slot_ms, state, amount_usdt, dry_run=True, env=None, sender=None,
+                    verify=None, now_ms=None, tag="", actual_targets=None, pending=None):
+    """Send XS legs and record ONLY what 3Commas really accepted.
+
+    The webhook's HTTP 200 is NOT acceptance - that is exactly the gap that
+    let the 2026-12-19 CRVUSDT leg become a phantom position in
+    state_xs.json. Every live leg is verified against 3Commas first:
+
+      confirmed -> the belief (targets), the entry price and the sent log
+                   are updated and the journal row gets the 3Commas deal id
+      rejected  -> the belief is NOT updated, the journal row is closed out
+                   as "rejected", and the leg is remembered in "pending" so
+                   a later cycle can retry it (bounded)
+      unknown   -> the API could not be reached -> fail-open, the webhook
+                   result is trusted (the same semantics as A..I)
+
+    The pending map is written back into the state dict (state["pending"])
+    so the caller's signature stays the same as before the 2026-12-20
+    verification change.
+
+    Returns (all_ok, actual_targets, sent_log).
+    """
     src = os.environ if env is None else env
     post_fn = xs_post_wtalerts if sender is None else sender
+    verify_fn = xs_verify_leg_accepted if verify is None else verify
+    if actual_targets is None:
+        actual_targets = {
+            s: float(state.get("targets", {}).get(s, 0.0)) for s in XS_SYMBOLS
+        }
+    if pending is None:
+        pending = dict(state.get("pending") or {})
     sent_log = list(state.get("sent_signals", []))
     sent_set = set(sent_log)
-    actual_targets = {s: float(state.get("targets", {}).get(s, 0.0)) for s in XS_SYMBOLS}
     all_ok = True
+    if now_ms is None:
+        now_ms = int(time.time() * 1000)
+    failed_exit = set()
 
     for sym, leg_act, post_w in legs:
-        sig_id = f"{slot_ms}:{sym}:{leg_act}"
+        if sym in failed_exit:
+            print(
+                f"  XS SKIPPED {sym} {leg_act} - the EXIT_ALL for this symbol "
+                "was not confirmed on 3Commas"
+            )
+            all_ok = False
+            continue
+        sig_id = f"{slot_ms}:{sym}:{leg_act}" + (f":{tag}" if tag else "")
         if sig_id in sent_set:
             print(f"  XS DUP SUPPRESSED {sig_id}")
             actual_targets[sym] = post_w
@@ -3769,18 +4116,314 @@ def xs_execute_legs(legs, slot_ms, state, amount_usdt, dry_run=True, env=None, s
         sec_name = {"ENTER_LONG": el, "ENTER_SHORT": es, "EXIT_ALL": ex}[leg_act]
         code = "" if dry_run else str(src.get(sec_name, "")).strip()
         ok = post_fn(code, amount_usdt, f"XS/{sym} {leg_act}", dry_run=dry_run)
-        xs_journal_signal(sym, leg_act, amount_usdt, ok, dry_run)
+        sid = xs_journal_signal(sym, leg_act, amount_usdt, ok, dry_run)
         if not ok:
             all_ok = False
+            if not dry_run:
+                _xs_mark_pending(pending, sym, leg_act, post_w, now_ms)
+                xs_journal_update(
+                    sid, status="rejected", notes="xs webhook failed"
+                )
             continue
-        actual_targets[sym] = post_w
-        if not dry_run:
+        if dry_run:
+            actual_targets[sym] = post_w
+            continue
+
+        # ---- LIVE: the webhook's HTTP 200 is not acceptance ----------
+        prev = pending.get(sym) or {}
+        since_ms = int(prev.get("first_ts_ms") or now_ms)
+        confirmed, deal = verify_fn(
+            sym, since_ms=since_ms, expect_open=(leg_act != "EXIT_ALL")
+        )
+        if confirmed:
+            actual_targets[sym] = post_w
             sent_log.append(sig_id)
             sent_set.add(sig_id)
             if len(sent_log) > XS_MAX_SENT_LOG:
                 sent_log = sent_log[-XS_MAX_SENT_LOG:]
+            pending.pop(sym, None)
+            deal_id = ""
+            if isinstance(deal, dict):
+                deal_id = str(deal.get("strategyId") or deal.get("id") or "")
+            if deal_id:
+                xs_journal_update(
+                    sid, status="confirmed", deal_id=deal_id,
+                    verify_attempt=XS_VERIFY_TRIES,
+                    notes=f"xs verified on 3Commas (deal {deal_id})",
+                )
+            else:
+                xs_journal_update(
+                    sid, status="confirmed", deal_id="",
+                    verify_attempt=XS_VERIFY_TRIES,
+                    notes=(
+                        "xs webhook ok - 3Commas verification unavailable, "
+                        "webhook trusted"
+                    ),
+                )
+        else:
+            all_ok = False
+            if leg_act == "EXIT_ALL":
+                failed_exit.add(sym)
+            _xs_mark_pending(pending, sym, leg_act, post_w, now_ms)
+            xs_journal_update(
+                sid, status="rejected", deal_id="",
+                verify_attempt=XS_VERIFY_TRIES,
+                notes=(
+                    "xs webhook ok but 3Commas has no deal after "
+                    f"{XS_VERIFY_TRIES} checks"
+                ),
+            )
+            print(
+                f"  XS NOT CONFIRMED {sym} {leg_act} - not recorded as a "
+                f"position (pending attempt "
+                f"{pending[sym]['attempts']}/{XS_PENDING_MAX_ATTEMPTS})"
+            )
 
+    state["pending"] = pending
     return all_ok, actual_targets, sent_log
+
+
+def xs_drift_repair(believed, desired, pending, xs_deals, now_ms):
+    """Compare the bot's believed XS positions with the live 3Commas deals.
+
+    Returns (legs, believed, pending, info).
+
+      believed != 0, no live deal  -> PHANTOM: the bot believes a position
+          that does not exist (exactly the CRVUSDT case of 2026-12-19).
+          The belief is dropped and, if the strategy still wants the
+          symbol, the leg is re-entered.
+      believed == 0, live deal     -> ORPHAN: 3Commas holds a position the
+          bot does not know about. An EXIT_ALL leg is forced.
+      believed == 0, live deal and a PENDING entry for that symbol ->
+          the pending entry did land after all: adopt it (belief =
+          pending weight) instead of closing it.
+
+    A leg that is still inside its grace window is PENDING, not a phantom:
+    it must not be re-sent inside that window (duplicate-entry risk).
+    """
+    believed = dict(believed or {})
+    pending = dict(pending or {})
+    live = {}
+    for d in xs_deals or []:
+        pair = xs_normalize_pair(d.get("pair") or d.get("market"))
+        if pair in XS_SYMBOLS:
+            live.setdefault(pair, []).append(d)
+    legs = []
+    info = []
+    for sym in XS_SYMBOLS:
+        b = float(believed.get(sym, 0.0))
+        has_live = bool(live.get(sym))
+        p = pending.get(sym) or {}
+        if has_live and b == 0.0:
+            w = float(p.get("weight", 0.0))
+            if w != 0.0:
+                believed[sym] = w
+                pending.pop(sym, None)
+                info.append(
+                    f"{sym}: the pending entry did land after all - adopting "
+                    f"{p.get('action')} instead of closing it"
+                )
+                continue
+            legs.append((sym, "EXIT_ALL", 0.0))
+            info.append(
+                f"{sym}: ORPHAN - the bot is flat but 3Commas holds a "
+                "position - forcing EXIT_ALL"
+            )
+            continue
+        if not has_live and b != 0.0:
+            if p and float(p.get("weight", 0.0)) == b:
+                # still inside the grace window - pending, not a phantom
+                continue
+            believed[sym] = 0.0
+            info.append(
+                f"{sym}: PHANTOM - the bot believed {b:+.0f} but 3Commas has "
+                "no position - dropping the belief"
+            )
+            want = float(desired.get(sym, 0.0))
+            if want != 0.0:
+                legs.append(
+                    (sym, "ENTER_LONG" if want > 0 else "ENTER_SHORT", want)
+                )
+                info.append(
+                    f"{sym}: the strategy still wants {want:+.0f} - re-entering"
+                )
+    return legs, believed, pending, info
+
+
+def xs_pending_retry_legs(believed, desired, pending, xs_deals, now_ms):
+    """Legs to retry for the entries that never got confirmed on 3Commas.
+
+    A pending leg is re-sent only when ALL of these hold:
+      - the strategy's current target for the symbol still equals the
+        pending weight (otherwise the pending order is obsolete),
+      - fewer than XS_PENDING_MAX_ATTEMPTS have been made,
+      - the grace window (XS_PENDING_GRACE_MIN) has passed since the last
+        attempt - the grace window is also the minimum spacing, so a leg
+        is never re-sent inside it.
+
+    On the attempt cap the belief for that symbol is set to 0: the bot
+    accepts reality and runs one leg under-exposed instead of holding a
+    phantom position (the reconcile then goes green again).
+
+    Returns (legs, believed, pending, info).
+    """
+    believed = dict(believed or {})
+    pending = dict(pending or {})
+    live = set()
+    for d in xs_deals or []:
+        pair = xs_normalize_pair(d.get("pair") or d.get("market"))
+        if pair in XS_SYMBOLS:
+            live.add(pair)
+    min_gap_ms = max(XS_PENDING_GRACE_MIN, XS_PENDING_RETRY_SPACING_MIN) * 60_000
+    legs = []
+    info = []
+    for sym in list(pending.keys()):
+        p = pending.get(sym) or {}
+        action = str(p.get("action") or "")
+        weight = float(p.get("weight", 0.0))
+        attempts = int(p.get("attempts", 0))
+        last = int(p.get("last_ts_ms", 0))
+        b = float(believed.get(sym, 0.0))
+        if action == "EXIT_ALL":
+            if b == 0.0:
+                pending.pop(sym, None)
+                continue
+            if sym not in live:
+                believed[sym] = 0.0
+                pending.pop(sym, None)
+                info.append(f"{sym}: the exit did land - belief cleared")
+                continue
+            if attempts >= XS_PENDING_MAX_ATTEMPTS:
+                pending.pop(sym, None)
+                info.append(
+                    f"{sym}: EXIT_ALL failed {attempts} times - giving up and "
+                    "keeping the belief (the position is real)"
+                )
+                continue
+            if now_ms - last < min_gap_ms:
+                continue
+            legs.append((sym, "EXIT_ALL", 0.0))
+            continue
+        want = float(desired.get(sym, 0.0))
+        if want != weight:
+            pending.pop(sym, None)
+            info.append(
+                f"{sym}: the pending entry no longer matches the strategy "
+                "target - dropped"
+            )
+            continue
+        if attempts >= XS_PENDING_MAX_ATTEMPTS:
+            pending.pop(sym, None)
+            believed[sym] = 0.0
+            info.append(
+                f"{sym}: RETRY CAP reached ({attempts} attempts) - giving up, "
+                "target set to 0. The strategy runs one leg under-exposed "
+                "instead of holding a phantom position."
+            )
+            continue
+        if now_ms - last < min_gap_ms:
+            continue
+        legs.append(
+            (sym, "ENTER_LONG" if weight > 0 else "ENTER_SHORT", weight)
+        )
+    return legs, believed, pending, info
+
+
+def xs_drift_cycle(state, now_ms, amount_usdt, sender=None, verify=None,
+                   deals_fetcher=None):
+    """One self-heal pass: compare the belief with 3Commas, repair, retry.
+
+    Runs at the start of every live XS cycle (before the rebalance check),
+    so a phantom position is found within one bot tick instead of staying
+    red in the reconcile job forever.
+
+    Returns (changed, all_ok, info_lines).
+    """
+    xs_deals = xs_fetch_live_xs_deals(fetch=deals_fetcher)
+    if xs_deals is None:
+        print(
+            "  XS drift: the live 3Commas state is unavailable - no repair "
+            "attempted (fail-open: a belief is never changed on a guess)"
+        )
+        return False, True, []
+
+    changed = False
+    if "intent" not in state:
+        # legacy state file (written before the intent field existed): the
+        # belief WAS the strategy's own target vector at the last
+        # rebalance, so it is a faithful intent snapshot
+        state["intent"] = {
+            s: float((state.get("targets") or {}).get(s, 0.0))
+            for s in XS_SYMBOLS
+        }
+        changed = True
+    desired = {
+        s: float((state.get("intent") or {}).get(s, 0.0)) for s in XS_SYMBOLS
+    }
+
+    believed = {
+        s: float(state.get("targets", {}).get(s, 0.0)) for s in XS_SYMBOLS
+    }
+    pending = dict(state.get("pending") or {})
+    before = (dict(believed), dict(pending))
+
+    legs, believed, pending, info = xs_drift_repair(
+        believed, desired, pending, xs_deals, now_ms
+    )
+    rlegs, believed, pending, info2 = xs_pending_retry_legs(
+        believed, desired, pending, xs_deals, now_ms
+    )
+
+    # at most one leg per symbol per cycle
+    merged = []
+    seen = set()
+    for leg in legs + rlegs:
+        if leg[0] in seen:
+            continue
+        seen.add(leg[0])
+        merged.append(leg)
+
+    for line in info + info2:
+        print(f"  XS drift: {line}")
+    if believed != before[0] or pending != before[1]:
+        changed = True
+
+    all_ok = True
+    if merged:
+        all_ok, actual_targets, sent_log = xs_execute_legs(
+            merged, int(now_ms), state, amount_usdt, dry_run=False,
+            sender=sender, verify=verify, now_ms=now_ms, tag="repair",
+            actual_targets=believed, pending=pending,
+        )
+        pending = dict(state.get("pending") or pending)
+        believed = actual_targets
+        state["sent_signals"] = sent_log
+
+    # the belief and the pending map are written back even when no leg was
+    # sent - e.g. when the retry cap gave up on a leg, the belief has to
+    # move to 0 so the bot stops believing in a position that never existed
+    state["targets"] = believed
+    state["pending"] = pending
+
+    # the entry price of a position that was just (re-)entered is filled in
+    # by the next hourly cycle; keep the prices of the positions that are
+    # still open and drop the ones that are gone
+    entries = dict(state.get("entry_prices") or {})
+    for sym in list(entries):
+        if float(believed.get(sym, 0.0)) == 0.0:
+            entries.pop(sym, None)
+    # a price is fetched ONLY for a symbol whose belief changed in this
+    # cycle - otherwise every 5-minute tick would hit the price API for a
+    # position whose price the hourly cycle already knows
+    for sym in XS_SYMBOLS:
+        was = float(before[0].get(sym, 0.0))
+        now = float(believed.get(sym, 0.0))
+        if now != 0.0 and was != now and sym not in entries:
+            px = xs_last_close(sym)
+            if px:
+                entries[sym] = px
+    state["entry_prices"] = entries
+    return True, all_ok, info + info2
 
 
 def xs_check_emergency_stops(state, closes_by_sym, sl_pct):
@@ -3918,6 +4561,8 @@ def xs_run_once(
     state_path=None,
     sender=None,
     skip_if_evaluated=False,
+    verify=None,
+    deals_fetcher=None,
 ):
     """Execute one XS Momentum hourly evaluation / rebalance / emergency-SL cycle."""
     dry_run = xs_resolve_dry_run()
@@ -3974,6 +4619,27 @@ def xs_run_once(
 
         ref_now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
         latest_closed_ms = (ref_now_ms // XS_HOUR_MS - 1) * XS_HOUR_MS
+
+        # ---- SELF-HEAL (live mode only) -------------------------------
+        # Runs on EVERY tick, before the rebalance check, so a position the
+        # bot believes in but 3Commas does not have (the 2026-12-19 CRV
+        # phantom) is found and repaired within minutes instead of sitting
+        # red in the reconcile job forever. Dry runs never touch it - they
+        # have no live positions to reconcile.
+        if not dry_run:
+            changed, heal_ok, _heal_info = xs_drift_cycle(
+                state, ref_now_ms, amount_usdt, sender=sender, verify=verify,
+                deals_fetcher=deals_fetcher,
+            )
+            if changed and save_state:
+                xs_save_state(state, spath)
+            if not heal_ok:
+                print(
+                    "XS_ERROR: a self-heal leg was not confirmed on 3Commas - "
+                    "it stays pending and will be retried"
+                )
+                return 1
+
         if skip_if_evaluated and not force_reb:
             prev_ts_check = state.get("last_ts_ms")
             if prev_ts_check is not None and int(prev_ts_check) >= latest_closed_ms:
@@ -4035,7 +4701,23 @@ def xs_run_once(
                     xs_save_state(state, spath)
                 return 0
 
+            # a leg that is already PENDING is owned by the pending retry
+            # machinery - sending it again here would be a duplicate
+            sl_legs = [
+                lg for lg in sl_legs
+                if lg[0] not in (state.get("pending") or {})
+            ]
             sl_names = [s for s, _, _ in sl_legs]
+            if not sl_names:
+                print(
+                    f"[{ts_str}] XS emergency_sl skipped - the leg is already "
+                    "pending a confirmed exit dry_run={dry_run}"
+                )
+                if save_state:
+                    state["last_ts_ms"] = latest_ts
+                    state["dry_run"] = dry_run
+                    xs_save_state(state, spath)
+                return 0
             print(
                 f"[{ts_str}] XS emergency_sl (-{sl_pct * 100:.1f}%) triggered on "
                 f"{','.join(sl_names)} dry_run={dry_run}"
@@ -4047,6 +4729,8 @@ def xs_run_once(
                 amount_usdt,
                 dry_run=dry_run,
                 sender=sender,
+                verify=verify,
+                now_ms=ref_now_ms,
             )
             if save_state:
                 new_entries = xs_update_entry_prices(
@@ -4059,6 +4743,7 @@ def xs_run_once(
                 state["targets"] = actual_targets
                 state["entry_prices"] = new_entries
                 state["sent_signals"] = sent_log
+                state["pending"] = dict(state.get("pending") or {})
                 state["dry_run"] = dry_run
                 if paper_mode:
                     state["paper_log"] = _xs_paper_log_append(
@@ -4080,6 +4765,21 @@ def xs_run_once(
 
         diff = xs_compute_order_diff(state.get("targets", {}), tgt)
         legs = xs_build_execution_legs(diff)
+        # A leg that is already PENDING is owned by the pending retry
+        # machinery (plan D3): it is re-sent only when the strategy still
+        # wants it, under the attempt cap and the minimum spacing. A
+        # pending order whose target the strategy has since changed is
+        # obsolete - the new decision replaces it and the pending is
+        # dropped here.
+        pend_map = dict(state.get("pending") or {})
+        for sym in list(pend_map):
+            p = pend_map.get(sym) or {}
+            if str(p.get("action") or "") == "EXIT_ALL":
+                continue
+            if float(p.get("weight", 0.0)) != float(tgt.get(sym, 0.0)):
+                pend_map.pop(sym, None)
+        legs = [lg for lg in legs if lg[0] not in pend_map]
+        state["pending"] = pend_map
         slot_ms = xs_rebal_slot_ms(latest_ts)
         print(
             f"[{ts_str}] XS rebalance regime={regime} changes={len(diff)} "
@@ -4096,6 +4796,8 @@ def xs_run_once(
             amount_usdt,
             dry_run=dry_run,
             sender=sender,
+            verify=verify,
+            now_ms=ref_now_ms,
         )
 
         if save_state:
@@ -4112,6 +4814,13 @@ def xs_run_once(
                 "targets": actual_targets,
                 "entry_prices": new_entries,
                 "sent_signals": sent_log,
+                # the strategy's own view of the target vector (the last
+                # computed rebalance), kept separately from the belief in
+                # "targets" so a failed entry is still retried even though
+                # the bot holds nothing
+                "intent": tgt,
+                # legs that 3Commas has not confirmed yet
+                "pending": dict(state.get("pending") or {}),
                 "dry_run": dry_run,
             }
             if paper_mode:
@@ -4147,6 +4856,7 @@ def xs_tick_from_bot():
 
 def xs_selftest():
     """Offline XS self-test inside bot.py."""
+    global THREECOMMAS_API_KEY, THREECOMMAS_API_SECRET
     assert len(XS_SYMBOLS) == 10, len(XS_SYMBOLS)
     assert len(XS_ALL_SECRET_NAMES) == 30, len(XS_ALL_SECRET_NAMES)
     assert xs_resolve_dry_run({}) is True
@@ -4213,7 +4923,70 @@ def xs_selftest():
         0.10,
     )
     assert sl_legs == [("BTCUSDT", "EXIT_ALL", 0.0), ("ETHUSDT", "EXIT_ALL", 0.0)], sl_legs
-    print("XS_SELFTEST OK 9/9")
+
+    # ---- live-entry verification (added 2026-12-20) ------------------
+    assert xs_normalize_pair("USDT_CRV") == "CRVUSDT"
+    assert xs_normalize_pair("crv/usdt") == "CRVUSDT"
+    assert xs_normalize_pair("BTCUSDT") == "BTCUSDT"
+    assert xs_bot_name_of({"signalBot": {"name": "XS-Top10"}}) == "XS-Top10"
+    assert xs_bot_name_of({"name": "XS-Top10"}) == "XS-Top10"
+
+    _old_key, _old_secret = THREECOMMAS_API_KEY, THREECOMMAS_API_SECRET
+    try:
+        # no credentials -> unknown -> fail open (the webhook is trusted)
+        THREECOMMAS_API_KEY = ""
+        THREECOMMAS_API_SECRET = ""
+        ok_u, deal_u = xs_verify_leg_accepted("CRVUSDT", tries=1, wait_s=0.01)
+        assert ok_u is True and deal_u is None, (ok_u, deal_u)
+        THREECOMMAS_API_KEY = "k"
+        THREECOMMAS_API_SECRET = "s"
+        # a COMPLETED query that found no deal -> a real rejection
+        ok_r, deal_r = xs_verify_leg_accepted(
+            "CRVUSDT", tries=1, wait_s=0.01, fetch=lambda: []
+        )
+        assert ok_r is False and deal_r is None, (ok_r, deal_r)
+        # a NEW matching deal confirms the entry
+        now_ms = int(time.time() * 1000)
+        ok_c, deal_c = xs_verify_leg_accepted(
+            "CRVUSDT", tries=1, wait_s=0.01, since_ms=now_ms,
+            fetch=lambda: [{
+                "signalBot": {"name": "XS-Top10"}, "pair": "CRVUSDT",
+                "strategyId": 7, "createdAt": now_ms,
+            }],
+        )
+        assert ok_c is True and deal_c["strategyId"] == 7, (ok_c, deal_c)
+    finally:
+        THREECOMMAS_API_KEY = _old_key
+        THREECOMMAS_API_SECRET = _old_secret
+
+    # ---- drift repair (added 2026-12-20) ----------------------------
+    _now = 1_800_000_000_000
+    legs, believed, pending, info = xs_drift_repair(
+        {"CRVUSDT": -1.0}, {"CRVUSDT": -1.0}, {}, [], _now
+    )
+    assert legs == [("CRVUSDT", "ENTER_SHORT", -1.0)], legs
+    assert believed["CRVUSDT"] == 0.0, believed
+    assert any("PHANTOM" in x for x in info), info
+    legs2, _b2, _p2, info2 = xs_drift_repair(
+        {}, {}, {},
+        [{"signalBot": {"name": "XS-Top10"}, "pair": "CRVUSDT"}], _now
+    )
+    assert legs2 == [("CRVUSDT", "EXIT_ALL", 0.0)], legs2
+    assert any("ORPHAN" in x for x in info2), info2
+
+    # ---- pending retry cap (added 2026-12-20) -----------------------
+    legs3, believed3, pending3, info3 = xs_pending_retry_legs(
+        {"CRVUSDT": -1.0}, {"CRVUSDT": -1.0},
+        {"CRVUSDT": {"action": "ENTER_SHORT", "weight": -1.0, "attempts": 3,
+                     "first_ts_ms": 1, "last_ts_ms": 1}},
+        [], _now,
+    )
+    assert legs3 == [], legs3
+    assert believed3["CRVUSDT"] == 0.0, believed3
+    assert pending3 == {}, pending3
+    assert any("RETRY CAP" in x for x in info3), info3
+
+    print("XS_SELFTEST OK 14/14")
     return 0
 
 

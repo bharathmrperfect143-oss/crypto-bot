@@ -673,7 +673,12 @@ def collect_deals():
         return None
 
     for r in rows:
-        if r.get("status") in ("closed", "exited"):
+        # A row that is known to have FAILED (2026-12-20: the XS path now
+        # closes out an unconfirmed live leg as "rejected") must never claim
+        # a real deal later - the self-heal may have re-entered the same
+        # symbol, and matching the old failed row to that new deal would
+        # double-count one trade against two rows.
+        if r.get("status") in ("closed", "exited", "rejected", "failed"):
             continue
         is_exit = r.get("action", "").upper().startswith("EXIT")
         claimed = exit_claimed if is_exit else entry_claimed

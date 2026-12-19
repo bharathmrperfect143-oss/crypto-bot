@@ -13,6 +13,8 @@ import sys
 import hmac
 import hashlib
 import base64
+import json
+import re
 import time
 import urllib.request
 import urllib.error
@@ -20,6 +22,96 @@ import urllib.error
 
 API_BASE = "https://trade.3commas.io"
 RECV_WINDOW = 60000
+
+# ---------------------------------------------------------------------------
+# SECRET HYGIENE (2026-12-20)
+#
+# The repository is PUBLIC and the GitHub Actions logs are public. The
+# Signal Bot payload carries the per-pair wtalerts ORDER CODES - those are
+# credentials: anybody holding one can place a trade on the 3Commas
+# account. This diagnostic therefore NEVER prints a code, not even in a
+# body preview. Everything that looks like a code is replaced by
+# "<masked len=N>" before it reaches a log.
+#
+# The masked dump exists for one reason: on 2026-12-19 the CRVUSDT leg was
+# accepted by the webhook but never created a deal on 3Commas, and the
+# most likely cause is that the pair or its code is missing on the XS
+# Signal Bot. Reading WHICH pairs that bot has is what decides the fix.
+# ---------------------------------------------------------------------------
+SENSITIVE_KEY_HINTS = (
+    "code", "secret", "token", "key", "webhook", "alert",
+    "password", "passphrase", "signature",
+)
+_CODEISH = re.compile(r"^[A-Za-z0-9]{8,}$")
+
+
+def _mask_value(value):
+    s = str(value)
+    return f"<masked len={len(s)}>"
+
+
+def _is_sensitive_key(key):
+    k = str(key).lower()
+    return any(h in k for h in SENSITIVE_KEY_HINTS)
+
+
+def _looks_like_code(value):
+    """True when a string value looks like a credential rather than a label.
+
+    wtalerts order codes and GitHub PATs are long, mixed or punctuated
+    tokens. Plain lowercase words ("application", "completed") are not
+    credentials and stay readable.
+    """
+    s = str(value)
+    if len(s) < 8 or not isinstance(value, str):
+        return False
+    if s.upper().endswith(("USDT", "USDC", "BUSD")):
+        return False
+    has_digit = any(c.isdigit() for c in s)
+    has_under = "_" in s or "-" in s
+    mixed_case = any(c.isupper() for c in s) and any(c.islower() for c in s)
+    return has_digit or has_under or mixed_case
+
+
+def _mask_text(text):
+    """Blank out anything that looks like an order code inside free text."""
+    def repl(m):
+        tok = m.group(0)
+        if tok.upper().endswith(("USDT", "USDC", "BUSD")):
+            return tok
+        if tok.isdigit():
+            return tok
+        if not _looks_like_code(tok):
+            return tok
+        return _mask_value(tok)
+    return re.sub(r"[A-Za-z0-9_\-]{8,}", repl, str(text))
+
+
+def _walk(obj, path="", out=None, depth=0):
+    """Flatten a JSON object into (path, value) pairs, masking secrets."""
+    if out is None:
+        out = []
+    if depth > 5:
+        return out
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            p = f"{path}.{k}" if path else str(k)
+            if _is_sensitive_key(k):
+                out.append((p, _mask_value(v)))
+            elif isinstance(v, (dict, list)):
+                _walk(v, p, out, depth + 1)
+            elif _looks_like_code(v):
+                out.append((p, _mask_value(v)))
+            else:
+                out.append((p, v))
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            p = f"{path}[{i}]"
+            if isinstance(v, (dict, list)):
+                _walk(v, p, out, depth + 1)
+            else:
+                out.append((p, v))
+    return out
 
 
 def call(method, path):
@@ -47,13 +139,13 @@ def call(method, path):
     try:
         with urllib.request.urlopen(req, timeout=15) as r:
             body_text = r.read().decode("utf-8", errors="replace")
-            preview = body_text[:200].replace("\n", " ")
+            preview = _mask_text(body_text[:200].replace("\n", " "))
             ct = r.headers.get("Content-Type", "?")
             return True, f"HTTP {r.status}  ct={ct}  body[:200]={preview!r}"
     except urllib.error.HTTPError as e:
         body = ""
         try:
-            body = e.read().decode("utf-8", errors="replace")[:200]
+            body = _mask_text(e.read().decode("utf-8", errors="replace")[:200])
         except Exception:
             pass
         if e.code == 404:
@@ -63,6 +155,110 @@ def call(method, path):
         return False, f"URLError: {e.reason}"
     except Exception as e:
         return False, f"ERROR: {type(e).__name__}: {e}"
+
+
+def call_json(method, path):
+    """Same v2 auth as call(), but returns the PARSED body.
+
+    Returns (True, data) on success, (False, error_text) otherwise.
+    """
+    api_key = os.environ.get("THREECOMMAS_API_KEY", "")
+    secret = os.environ.get("THREECOMMAS_API_SECRET", "")
+    if not api_key or not secret:
+        return False, "MISSING_KEYS"
+    body = ""
+    ts = str(int(time.time() * 1000))
+    payload = f"{method}\n{path}\n{ts}\n{RECV_WINDOW}\n{body}"
+    sig = base64.b64encode(
+        hmac.new(secret.encode(), payload.encode(), hashlib.sha256).digest()
+    ).decode()
+    url = f"{API_BASE}{path}"
+    headers = {
+        "X-API-Key": api_key,
+        "X-Signature": sig,
+        "X-Timestamp": ts,
+        "X-Recv-Window": str(RECV_WINDOW),
+        "User-Agent": "diag/2.0",
+    }
+    req = urllib.request.Request(url, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return True, json.loads(r.read().decode("utf-8", errors="replace"))
+    except urllib.error.HTTPError as e:
+        try:
+            e.close()
+        except Exception:
+            pass
+        return False, f"HTTP {e.code}"
+    except urllib.error.URLError as e:
+        return False, f"URLError: {e.reason}"
+    except Exception as e:
+        return False, f"ERROR: {type(e).__name__}: {e}"
+
+
+def _items_of(data):
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        for k in ("items", "data", "result", "signalBots", "results"):
+            if isinstance(data.get(k), list):
+                return data[k]
+    return []
+
+
+def _bot_name_of(item):
+    if not isinstance(item, dict):
+        return ""
+    for f in ("name", "title", "botName"):
+        if item.get(f):
+            return str(item[f])
+    return ""
+
+
+def dump_xs_signal_bot():
+    """Print the XS Signal Bot's configuration with every code masked.
+
+    Answers the one question the 2026-12-19 CRVUSDT incident needs: is
+    CRVUSDT configured on the XS Signal Bot at all, and does the bot have
+    an order code for it? Pair names are printed plainly (they are not
+    secret); every order code is masked.
+    """
+    print("\n" + "=" * 70)
+    print("XS Signal Bot configuration (ALL order codes masked)")
+    print("=" * 70)
+    ok, data = call_json("GET", "/open_api/signal_bots")
+    if not ok:
+        print(f"[FAIL] GET /open_api/signal_bots -> {data}")
+        return False
+    items = _items_of(data)
+    print(f"signal bots returned: {len(items)}")
+    if not items:
+        print("  (empty list - the API does not expose the signal bots here)")
+        return False
+    xs_items = [it for it in items if "xs-" in _bot_name_of(it).lower()]
+    if not xs_items:
+        print("  no bot whose name contains 'xs-' was found - names:")
+        for it in items[:40]:
+            print(f"    {_bot_name_of(it) or '(no name)'}")
+        return False
+    for it in xs_items:
+        print(f"\n-- bot: {_bot_name_of(it)}")
+        flat = _walk(it)
+        pair_lines = []
+        for p, v in flat:
+            low = str(v).upper()
+            if low.endswith(("USDT", "USDC", "BUSD")):
+                pair_lines.append(f"    {p} = {v}")
+        if pair_lines:
+            print("  configured pairs:")
+            for line in pair_lines:
+                print(line)
+        else:
+            print("  (no pair-shaped value found - raw field list below)")
+        print("  fields (codes masked):")
+        for p, v in flat[:120]:
+            print(f"    {p} = {v}")
+    return True
 
 
 def main():
@@ -104,6 +300,8 @@ def main():
     print("\n" + "=" * 70)
     print("Goal: find an [OK] that returns a list/array of strategies or deals.")
     print("If all 404, click 'Strategy' in docs sidebar and tell me the endpoint path.")
+
+    dump_xs_signal_bot()
 
 
 if __name__ == "__main__":
