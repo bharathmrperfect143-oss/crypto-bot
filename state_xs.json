@@ -11,13 +11,12 @@
     "DOGEUSDT": 0.0,
     "LINKUSDT": 0.0,
     "AVAXUSDT": 0.0,
-    "CRVUSDT": -1.0,
+    "CRVUSDT": 0.0,
     "SUSHIUSDT": 0.0
   },
   "entry_prices": {
     "BTCUSDT": 46987.91,
-    "XRPUSDT": 0.7898,
-    "CRVUSDT": 0.135
+    "XRPUSDT": 0.7898
   },
   "sent_signals": [
     "1797642000000:BTCUSDT:ENTER_SHORT",
@@ -41,5 +40,14 @@
     "CRVUSDT": -1.0,
     "SUSHIUSDT": 0.0
   },
-  "pending": {}
+  "pending": {
+    "CRVUSDT": {
+      "action": "ENTER_SHORT",
+      "weight": -1.0,
+      "attempts": 1,
+      "first_ts_ms": 1797721988744,
+      "last_ts_ms": 1797721988744
+    }
+  },
+  "confirmed_at": {}
 }
