@@ -22,7 +22,21 @@
   "sent_signals": [
     "1797642000000:BTCUSDT:ENTER_SHORT",
     "1797642000000:XRPUSDT:ENTER_SHORT",
-    "1797642000000:CRVUSDT:ENTER_SHORT"
+    "1797642000000:CRVUSDT:ENTER_SHORT",
+    "1797720789395:CRVUSDT:ENTER_SHORT:repair"
   ],
-  "dry_run": false
+  "dry_run": false,
+  "intent": {
+    "BTCUSDT": -1.0,
+    "ETHUSDT": 0.0,
+    "SOLUSDT": 0.0,
+    "XRPUSDT": -1.0,
+    "ADAUSDT": 0.0,
+    "DOGEUSDT": 0.0,
+    "LINKUSDT": 0.0,
+    "AVAXUSDT": 0.0,
+    "CRVUSDT": -1.0,
+    "SUSHIUSDT": 0.0
+  },
+  "pending": {}
 }
