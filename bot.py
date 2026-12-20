@@ -3474,8 +3474,6 @@ XS_BLOCK_COOLDOWN_H = 24
 XS_CODE_CHECK_INTERVAL_MS = 3_600_000
 # a fingerprint is a sha256 prefix - the code itself is NEVER printed
 XS_CODE_FP_LEN = 12
-# the length a 3Commas wtalerts order code has (observed: len=24)
-XS_CODE_LEN = 24
 
 
 def xs_secret_names_for(symbol):
@@ -3556,13 +3554,6 @@ def xs_code_fingerprint(code):
     if not s:
         return ""
     return hashlib.sha256(s.encode("utf-8")).hexdigest()[:XS_CODE_FP_LEN]
-
-
-def xs_code_shape(code):
-    """(length, hex?) of a code - used for the malformed report only."""
-    s = str(code or "").strip()
-    is_hex = bool(s) and all(c in "0123456789abcdefABCDEF" for c in s)
-    return len(s), ("yes" if is_hex else "no")
 
 
 def xs_degrade_map(state):
@@ -3783,7 +3774,9 @@ def xs_compare_codes(secret_codes, bot_codes):
         "pairs": len(bot_codes),
         "codes": 0,
         "matched": 0,
+        "comparable": False,
         "mismatched": [],
+        "not_comparable": [],
         "missing_pairs": [],
         "missing_actions": [],
         "duplicates": [],
@@ -3809,10 +3802,12 @@ def xs_compare_codes(secret_codes, bot_codes):
         code = str(secret_codes.get(name, "") or "").strip()
         if not code:
             continue
-        ln, hexs = xs_code_shape(code)
-        if ln != XS_CODE_LEN:
+        # the only shape rule that is real: a code has to look like a
+        # code. The EXACT length is NOT fixed (the live wtalerts codes
+        # are 62-67 chars), so nothing else is called malformed.
+        if len(code) < 8:
             report["malformed"].append(
-                {"secret": name, "len": ln, "hex": hexs}
+                {"secret": name, "len": len(code)}
             )
     for sym in XS_SYMBOLS:
         pair_codes = bot_codes.get(sym)
@@ -3834,12 +3829,27 @@ def xs_compare_codes(secret_codes, bot_codes):
                     {"secret": sec_name, "pair": sym, "action": act}
                 )
                 continue
+            # A comparison is only CONCLUSIVE when both sides have the
+            # same shape (the same length). The live data (2026-12-20)
+            # proved that they do NOT: our secrets are 62-67 char
+            # wtalerts codes (prefix + the action name), while the codes
+            # the bot exposes for a pair are 24 chars - a different kind
+            # of credential. Comparing them would report "everything
+            # mismatches" and block every pair, so a different shape is
+            # reported and NOTHING is blocked.
+            if len(our) != len(theirs):
+                report["not_comparable"].append(
+                    {"secret": sec_name, "pair": sym, "action": act,
+                     "our_len": len(our), "bot_len": len(theirs)}
+                )
+                continue
             report["codes"] += 1
             our_fp = xs_code_fingerprint(our)
             their_fp = xs_code_fingerprint(theirs)
             if our_fp == their_fp:
                 report["matched"] += 1
             else:
+                report["comparable"] = True
                 report["mismatched"].append({
                     "secret": sec_name,
                     "pair": sym,
@@ -3867,7 +3877,20 @@ def xs_code_check(state, env=None, alerts_fetcher=None, now_ms=None,
         now_ms = int(time.time() * 1000)
     prev = state.get("code_check") or {}
     last = int(prev.get("last_ms") or 0) if isinstance(prev, dict) else 0
-    if not force and last and (int(now_ms) - last) < XS_CODE_CHECK_INTERVAL_MS:
+    # A cached report that has mismatches but no "comparable" key comes
+    # from the FIRST version of this check (2026-12-20), which compared
+    # codes of different shapes and therefore reported every pair as
+    # mismatched. Such a report is invalid: it is re-checked at once and
+    # the pairs it blocked are released.
+    stale_cache = (
+        isinstance(prev, dict)
+        and bool(prev.get("mismatched"))
+        and "comparable" not in prev
+    )
+    if (
+        not force and last and not stale_cache
+        and (int(now_ms) - last) < XS_CODE_CHECK_INTERVAL_MS
+    ):
         return False, None
 
     src = os.environ if env is None else env
@@ -3902,7 +3925,9 @@ def xs_code_check(state, env=None, alerts_fetcher=None, now_ms=None,
         "pairs": report["pairs"],
         "codes": report["codes"],
         "matched": report["matched"],
+        "comparable": report["comparable"],
         "mismatched": report["mismatched"],
+        "not_comparable": report["not_comparable"],
         "missing_pairs": report["missing_pairs"],
         "missing_actions": report["missing_actions"],
         "duplicates": report["duplicates"],
@@ -3911,8 +3936,18 @@ def xs_code_check(state, env=None, alerts_fetcher=None, now_ms=None,
     print(
         f"  XS code check: {report['pairs']} pair(s), {report['codes']} code(s) "
         f"compared, {report['matched']} matching, "
-        f"{len(report['mismatched'])} mismatched"
+        f"{len(report['mismatched'])} mismatched, "
+        f"{len(report['not_comparable'])} not comparable"
     )
+    if report["not_comparable"]:
+        _ex = report["not_comparable"][0]
+        print(
+            "  XS code check: the codes the bot holds for a pair are a "
+            f"DIFFERENT KIND of credential than our webhook secrets "
+            f"(e.g. {_ex['secret']}: ours {int(_ex['our_len'])} chars, the "
+            f"bot's {_ex['bot_len']}) - they cannot be compared, so nothing "
+            "is blocked on this"
+        )
     for mm in report["mismatched"]:
         print(
             f"  XS code check: {mm['secret']} does not match the code the bot "
@@ -3926,7 +3961,7 @@ def xs_code_check(state, env=None, alerts_fetcher=None, now_ms=None,
     for mal in report["malformed"]:
         print(
             f"  XS code check: {mal['secret']} is malformed "
-            f"(len={mal['len']}, hex={mal['hex']})"
+            f"(len={mal['len']})"
         )
     for sym in report["missing_pairs"]:
         print(f"  XS code check: the bot has no pair entry for {sym}")
@@ -3968,12 +4003,18 @@ def xs_code_check(state, env=None, alerts_fetcher=None, now_ms=None,
             continue
         if sym in mismatch_syms:
             continue
-        ep["blocked"] = False
-        ep["block_reason"] = ""
-        ep["code_fp"] = ""
+        if int(ep.get("attempts", 0)) == 0:
+            # the episode was created by the code check alone (no order
+            # ever failed) - it was never a real degradation, so it goes
+            # away completely instead of lingering with a stale clock
+            xs_degrade_clear(state, sym)
+        else:
+            ep["blocked"] = False
+            ep["block_reason"] = ""
+            ep["code_fp"] = ""
         print(
-            f"  XS code check: the code for {sym} matches again - the leg "
-            "is unblocked"
+            f"  XS code check: the code for {sym} is not a mismatch any more "
+            "- the leg is released"
         )
     return True, report
 
@@ -5768,6 +5809,17 @@ def xs_selftest():
     assert _rep["blocked"] == ["CRVUSDT"], _rep
     assert len(_rep["duplicates"]) == 1, _rep
     assert "A" * 24 not in str(_rep), _rep
+    # a code of a DIFFERENT shape is not comparable - it must never be
+    # reported as a mismatch (the live 2026-12-20 data: our wtalerts
+    # secrets are 62-67 chars, the codes the bot holds are 24)
+    _rep2 = xs_compare_codes(
+        {"XS_CRV_ENTER_SHORT": "A" * 65},
+        {"CRVUSDT": {"ENTER_SHORT": "B" * 24}},
+    )
+    assert _rep2["mismatched"] == [], _rep2
+    assert _rep2["blocked"] == [], _rep2
+    assert _rep2["comparable"] is False, _rep2
+    assert len(_rep2["not_comparable"]) == 1, _rep2
 
     print("XS_SELFTEST OK 17/17")
     return 0
