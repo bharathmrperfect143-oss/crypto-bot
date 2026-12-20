@@ -3686,11 +3686,11 @@ def _xs_v2_get(path, label):
         return None
 
 
-def xs_signal_bot_item(fetch=None):
-    """The XS Signal Bot's item from /open_api/signal_bots.
+def xs_signal_bot_items(fetch=None):
+    """All signal bots from /open_api/signal_bots (a list, maybe empty).
 
-    The item carries the bot's own CODE (a credential - never printed)
-    and its PAUSE flag. Returns None when the list cannot be read.
+    None means the list could not be read at all (no credentials, the
+    API could not be reached) - the caller must then know nothing.
     """
     if fetch is None:
         if not THREECOMMAS_API_KEY or not THREECOMMAS_API_SECRET:
@@ -3698,15 +3698,22 @@ def xs_signal_bot_item(fetch=None):
         data = _xs_v2_get("/open_api/signal_bots", "the signal bot list")
     else:
         data = fetch()
-    items = []
     if isinstance(data, list):
-        items = data
-    elif isinstance(data, dict):
+        return data
+    if isinstance(data, dict):
         for k in ("items", "data", "result", "signalBots", "results"):
             if isinstance(data.get(k), list):
-                items = data[k]
-                break
-    for it in items:
+                return data[k]
+    return []
+
+
+def xs_signal_bot_item(fetch=None):
+    """The XS Signal Bot's item from /open_api/signal_bots.
+
+    The item carries the bot's own CODE (a credential - never printed)
+    and its PAUSE flag. Returns None when the list cannot be read.
+    """
+    for it in (xs_signal_bot_items(fetch=fetch) or []):
         if not isinstance(it, dict):
             continue
         name = str(it.get("name") or it.get("title") or it.get("botName") or "")
@@ -3932,11 +3939,21 @@ def xs_code_check(state, env=None, alerts_fetcher=None, now_ms=None,
     }
 
     bot_item = None
+    bot_items = None
     if alerts_fetcher is not None:
         bot_codes = alerts_fetcher() or {}
     else:
         bot_codes = {}
-        bot_item = xs_signal_bot_item()
+        bot_items = xs_signal_bot_items()
+        for it in (bot_items or []):
+            if not isinstance(it, dict):
+                continue
+            nm = str(
+                it.get("name") or it.get("title") or it.get("botName") or ""
+            )
+            if XS_BOT_NAME_SUBSTR in nm.lower():
+                bot_item = it
+                break
         bot_code = str((bot_item or {}).get("code") or "").strip()
         if bot_code:
             payload = _xs_v2_get(
@@ -3965,6 +3982,34 @@ def xs_code_check(state, env=None, alerts_fetcher=None, now_ms=None,
             print(
                 "  XS code check: the 3Commas XS signal bot is running again"
             )
+
+    # ---- every OTHER signal bot --------------------------------------
+    # A paused A..I signal bot is the same fault with a WORSE failure
+    # mode: its alerts are declined, the entry verification fails, the
+    # belief stays flat and the reconcile stays GREEN - the strategy
+    # silently stops trading and nobody is told. It must be reported.
+    for it in (bot_items or []):
+        if not isinstance(it, dict) or it is bot_item:
+            continue
+        nm = str(
+            it.get("name") or it.get("title") or it.get("botName") or ""
+        ).strip()
+        if not nm:
+            continue
+        key = "BOT:" + nm
+        if bool(it.get("pause")):
+            xs_degrade_mark(
+                state, key,
+                f"the 3Commas signal bot {nm} is PAUSED - every alert it "
+                "receives is declined",
+                int(now_ms),
+            )
+            print(
+                f"  XS code check: the 3Commas signal bot {nm} is PAUSED - "
+                "its alerts are declined, its strategy cannot trade"
+            )
+        else:
+            xs_degrade_clear(state, key)
 
     if not bot_codes:
         state["code_check"] = {
