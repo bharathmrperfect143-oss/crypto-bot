@@ -43,479 +43,229 @@
   "confirmed_at": {},
   "dry_run": false,
   "code_check": {
-    "last_ms": 1797765790249,
+    "last_ms": 1797766050702,
     "checked": true,
     "pairs": 10,
-    "codes": 30,
+    "codes": 0,
     "matched": 0,
-    "mismatched": [
+    "comparable": false,
+    "mismatched": [],
+    "not_comparable": [
       {
         "secret": "XS_BTC_ENTER_LONG",
         "pair": "BTCUSDT",
         "action": "ENTER_LONG",
-        "our_fp": "1a74a620f125",
-        "bot_fp": "49d442c7c80c"
+        "our_len": 64,
+        "bot_len": 72
       },
       {
         "secret": "XS_BTC_ENTER_SHORT",
         "pair": "BTCUSDT",
         "action": "ENTER_SHORT",
-        "our_fp": "a18a8eeecf6c",
-        "bot_fp": "af6a8f84c257"
+        "our_len": 65,
+        "bot_len": 73
       },
       {
         "secret": "XS_BTC_EXIT_ALL",
         "pair": "BTCUSDT",
         "action": "EXIT_ALL",
-        "our_fp": "7ea9362f3c9b",
-        "bot_fp": "7a40c079a795"
+        "our_len": 62,
+        "bot_len": 71
       },
       {
         "secret": "XS_ETH_ENTER_LONG",
         "pair": "ETHUSDT",
         "action": "ENTER_LONG",
-        "our_fp": "8c4798bc6903",
-        "bot_fp": "7b86445de61b"
+        "our_len": 64,
+        "bot_len": 72
       },
       {
         "secret": "XS_ETH_ENTER_SHORT",
         "pair": "ETHUSDT",
         "action": "ENTER_SHORT",
-        "our_fp": "6f9574f920b7",
-        "bot_fp": "a0ff7690e13f"
+        "our_len": 65,
+        "bot_len": 73
       },
       {
         "secret": "XS_ETH_EXIT_ALL",
         "pair": "ETHUSDT",
         "action": "EXIT_ALL",
-        "our_fp": "3c8152a5c0e6",
-        "bot_fp": "be51ed0cd15d"
+        "our_len": 62,
+        "bot_len": 71
       },
       {
         "secret": "XS_SOL_ENTER_LONG",
         "pair": "SOLUSDT",
         "action": "ENTER_LONG",
-        "our_fp": "84041d6cdffe",
-        "bot_fp": "dc56de9a3c77"
+        "our_len": 64,
+        "bot_len": 72
       },
       {
         "secret": "XS_SOL_ENTER_SHORT",
         "pair": "SOLUSDT",
         "action": "ENTER_SHORT",
-        "our_fp": "de485a0ea6df",
-        "bot_fp": "597fc25dfba1"
+        "our_len": 65,
+        "bot_len": 73
       },
       {
         "secret": "XS_SOL_EXIT_ALL",
         "pair": "SOLUSDT",
         "action": "EXIT_ALL",
-        "our_fp": "2931d5ecb4ce",
-        "bot_fp": "afb04c18edc4"
+        "our_len": 62,
+        "bot_len": 71
       },
       {
         "secret": "XS_XRP_ENTER_LONG",
         "pair": "XRPUSDT",
         "action": "ENTER_LONG",
-        "our_fp": "4afbaecb634b",
-        "bot_fp": "22a0fba86f4d"
+        "our_len": 64,
+        "bot_len": 72
       },
       {
         "secret": "XS_XRP_ENTER_SHORT",
         "pair": "XRPUSDT",
         "action": "ENTER_SHORT",
-        "our_fp": "429b4757d7ee",
-        "bot_fp": "6a4ef9bf8c2c"
+        "our_len": 65,
+        "bot_len": 73
       },
       {
         "secret": "XS_XRP_EXIT_ALL",
         "pair": "XRPUSDT",
         "action": "EXIT_ALL",
-        "our_fp": "13c715161bf8",
-        "bot_fp": "0846dd274170"
+        "our_len": 62,
+        "bot_len": 71
       },
       {
         "secret": "XS_ADA_ENTER_LONG",
         "pair": "ADAUSDT",
         "action": "ENTER_LONG",
-        "our_fp": "457e2ccf90a4",
-        "bot_fp": "c2d5cce70b3e"
+        "our_len": 64,
+        "bot_len": 72
       },
       {
         "secret": "XS_ADA_ENTER_SHORT",
         "pair": "ADAUSDT",
         "action": "ENTER_SHORT",
-        "our_fp": "b984c042a025",
-        "bot_fp": "ecf02b21726c"
+        "our_len": 65,
+        "bot_len": 73
       },
       {
         "secret": "XS_ADA_EXIT_ALL",
         "pair": "ADAUSDT",
         "action": "EXIT_ALL",
-        "our_fp": "0d7e12b684b5",
-        "bot_fp": "c3b9f9eaf3dc"
+        "our_len": 62,
+        "bot_len": 71
       },
       {
         "secret": "XS_DOGE_ENTER_LONG",
         "pair": "DOGEUSDT",
         "action": "ENTER_LONG",
-        "our_fp": "ad7bc7c070c1",
-        "bot_fp": "7b90cf7b4cb0"
+        "our_len": 65,
+        "bot_len": 73
       },
       {
         "secret": "XS_DOGE_ENTER_SHORT",
         "pair": "DOGEUSDT",
         "action": "ENTER_SHORT",
-        "our_fp": "945d23074d75",
-        "bot_fp": "420882321bb2"
+        "our_len": 66,
+        "bot_len": 74
       },
       {
         "secret": "XS_DOGE_EXIT_ALL",
         "pair": "DOGEUSDT",
         "action": "EXIT_ALL",
-        "our_fp": "83555d9578c0",
-        "bot_fp": "4c73dc0deb13"
+        "our_len": 63,
+        "bot_len": 72
       },
       {
         "secret": "XS_LINK_ENTER_LONG",
         "pair": "LINKUSDT",
         "action": "ENTER_LONG",
-        "our_fp": "fbbda2cbd5ba",
-        "bot_fp": "120106bd7657"
+        "our_len": 65,
+        "bot_len": 73
       },
       {
         "secret": "XS_LINK_ENTER_SHORT",
         "pair": "LINKUSDT",
         "action": "ENTER_SHORT",
-        "our_fp": "02cca1503133",
-        "bot_fp": "5052b02ae314"
+        "our_len": 66,
+        "bot_len": 74
       },
       {
         "secret": "XS_LINK_EXIT_ALL",
         "pair": "LINKUSDT",
         "action": "EXIT_ALL",
-        "our_fp": "5d45cccca11e",
-        "bot_fp": "9aba62228ed5"
+        "our_len": 63,
+        "bot_len": 72
       },
       {
         "secret": "XS_AVAX_ENTER_LONG",
         "pair": "AVAXUSDT",
         "action": "ENTER_LONG",
-        "our_fp": "90677f30424c",
-        "bot_fp": "590755fe85a6"
+        "our_len": 65,
+        "bot_len": 73
       },
       {
         "secret": "XS_AVAX_ENTER_SHORT",
         "pair": "AVAXUSDT",
         "action": "ENTER_SHORT",
-        "our_fp": "7f94bb87380a",
-        "bot_fp": "1172d9278861"
+        "our_len": 66,
+        "bot_len": 74
       },
       {
         "secret": "XS_AVAX_EXIT_ALL",
         "pair": "AVAXUSDT",
         "action": "EXIT_ALL",
-        "our_fp": "4ffb1b7f6ce0",
-        "bot_fp": "796e26653968"
+        "our_len": 63,
+        "bot_len": 72
       },
       {
         "secret": "XS_CRV_ENTER_LONG",
         "pair": "CRVUSDT",
         "action": "ENTER_LONG",
-        "our_fp": "3dd8aebec0cf",
-        "bot_fp": "839af9a702fe"
+        "our_len": 64,
+        "bot_len": 72
       },
       {
         "secret": "XS_CRV_ENTER_SHORT",
         "pair": "CRVUSDT",
         "action": "ENTER_SHORT",
-        "our_fp": "a0f98b5fd48f",
-        "bot_fp": "8176953c581d"
+        "our_len": 65,
+        "bot_len": 73
       },
       {
         "secret": "XS_CRV_EXIT_ALL",
         "pair": "CRVUSDT",
         "action": "EXIT_ALL",
-        "our_fp": "10a32fafa936",
-        "bot_fp": "0f7955208b05"
+        "our_len": 62,
+        "bot_len": 71
       },
       {
         "secret": "XS_SUSHI_ENTER_LONG",
         "pair": "SUSHIUSDT",
         "action": "ENTER_LONG",
-        "our_fp": "305f094da903",
-        "bot_fp": "e9b012e0b2f6"
+        "our_len": 66,
+        "bot_len": 74
       },
       {
         "secret": "XS_SUSHI_ENTER_SHORT",
         "pair": "SUSHIUSDT",
         "action": "ENTER_SHORT",
-        "our_fp": "f50c4286c92b",
-        "bot_fp": "6d7e5012de1e"
+        "our_len": 67,
+        "bot_len": 75
       },
       {
         "secret": "XS_SUSHI_EXIT_ALL",
         "pair": "SUSHIUSDT",
         "action": "EXIT_ALL",
-        "our_fp": "914afd1a446a",
-        "bot_fp": "e6384fc7db5e"
+        "our_len": 64,
+        "bot_len": 73
       }
     ],
     "missing_pairs": [],
     "missing_actions": [],
     "duplicates": [],
-    "malformed": [
-      {
-        "secret": "XS_ADA_ENTER_LONG",
-        "len": 64,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_ADA_ENTER_SHORT",
-        "len": 65,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_ADA_EXIT_ALL",
-        "len": 62,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_AVAX_ENTER_LONG",
-        "len": 65,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_AVAX_ENTER_SHORT",
-        "len": 66,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_AVAX_EXIT_ALL",
-        "len": 63,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_BTC_ENTER_LONG",
-        "len": 64,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_BTC_ENTER_SHORT",
-        "len": 65,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_BTC_EXIT_ALL",
-        "len": 62,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_CRV_ENTER_LONG",
-        "len": 64,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_CRV_ENTER_SHORT",
-        "len": 65,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_CRV_EXIT_ALL",
-        "len": 62,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_DOGE_ENTER_LONG",
-        "len": 65,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_DOGE_ENTER_SHORT",
-        "len": 66,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_DOGE_EXIT_ALL",
-        "len": 63,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_ETH_ENTER_LONG",
-        "len": 64,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_ETH_ENTER_SHORT",
-        "len": 65,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_ETH_EXIT_ALL",
-        "len": 62,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_LINK_ENTER_LONG",
-        "len": 65,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_LINK_ENTER_SHORT",
-        "len": 66,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_LINK_EXIT_ALL",
-        "len": 63,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_SOL_ENTER_LONG",
-        "len": 64,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_SOL_ENTER_SHORT",
-        "len": 65,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_SOL_EXIT_ALL",
-        "len": 62,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_SUSHI_ENTER_LONG",
-        "len": 66,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_SUSHI_ENTER_SHORT",
-        "len": 67,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_SUSHI_EXIT_ALL",
-        "len": 64,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_XRP_ENTER_LONG",
-        "len": 64,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_XRP_ENTER_SHORT",
-        "len": 65,
-        "hex": "no"
-      },
-      {
-        "secret": "XS_XRP_EXIT_ALL",
-        "len": 62,
-        "hex": "no"
-      }
-    ]
+    "malformed": []
   },
-  "degraded": {
-    "BTCUSDT": {
-      "since_ms": 1797765790249,
-      "attempts": 0,
-      "reported": false,
-      "blocked": true,
-      "blocked_at_ms": 1797765790249,
-      "block_reason": "code_mismatch",
-      "reason": "the webhook code does not match the code the 3Commas bot holds",
-      "code_fp": "7ea9362f3c9b"
-    },
-    "ETHUSDT": {
-      "since_ms": 1797765790249,
-      "attempts": 0,
-      "reported": false,
-      "blocked": true,
-      "blocked_at_ms": 1797765790249,
-      "block_reason": "code_mismatch",
-      "reason": "the webhook code does not match the code the 3Commas bot holds",
-      "code_fp": "3c8152a5c0e6"
-    },
-    "SOLUSDT": {
-      "since_ms": 1797765790249,
-      "attempts": 0,
-      "reported": false,
-      "blocked": true,
-      "blocked_at_ms": 1797765790249,
-      "block_reason": "code_mismatch",
-      "reason": "the webhook code does not match the code the 3Commas bot holds",
-      "code_fp": "2931d5ecb4ce"
-    },
-    "XRPUSDT": {
-      "since_ms": 1797765790249,
-      "attempts": 0,
-      "reported": false,
-      "blocked": true,
-      "blocked_at_ms": 1797765790249,
-      "block_reason": "code_mismatch",
-      "reason": "the webhook code does not match the code the 3Commas bot holds",
-      "code_fp": "13c715161bf8"
-    },
-    "ADAUSDT": {
-      "since_ms": 1797765790249,
-      "attempts": 0,
-      "reported": false,
-      "blocked": true,
-      "blocked_at_ms": 1797765790249,
-      "block_reason": "code_mismatch",
-      "reason": "the webhook code does not match the code the 3Commas bot holds",
-      "code_fp": "0d7e12b684b5"
-    },
-    "DOGEUSDT": {
-      "since_ms": 1797765790249,
-      "attempts": 0,
-      "reported": false,
-      "blocked": true,
-      "blocked_at_ms": 1797765790249,
-      "block_reason": "code_mismatch",
-      "reason": "the webhook code does not match the code the 3Commas bot holds",
-      "code_fp": "83555d9578c0"
-    },
-    "LINKUSDT": {
-      "since_ms": 1797765790249,
-      "attempts": 0,
-      "reported": false,
-      "blocked": true,
-      "blocked_at_ms": 1797765790249,
-      "block_reason": "code_mismatch",
-      "reason": "the webhook code does not match the code the 3Commas bot holds",
-      "code_fp": "5d45cccca11e"
-    },
-    "AVAXUSDT": {
-      "since_ms": 1797765790249,
-      "attempts": 0,
-      "reported": false,
-      "blocked": true,
-      "blocked_at_ms": 1797765790249,
-      "block_reason": "code_mismatch",
-      "reason": "the webhook code does not match the code the 3Commas bot holds",
-      "code_fp": "4ffb1b7f6ce0"
-    },
-    "CRVUSDT": {
-      "since_ms": 1797765790249,
-      "attempts": 0,
-      "reported": false,
-      "blocked": true,
-      "blocked_at_ms": 1797765790249,
-      "block_reason": "code_mismatch",
-      "reason": "the webhook code does not match the code the 3Commas bot holds",
-      "code_fp": "10a32fafa936"
-    },
-    "SUSHIUSDT": {
-      "since_ms": 1797765790249,
-      "attempts": 0,
-      "reported": false,
-      "blocked": true,
-      "blocked_at_ms": 1797765790249,
-      "block_reason": "code_mismatch",
-      "reason": "the webhook code does not match the code the 3Commas bot holds",
-      "code_fp": "914afd1a446a"
-    }
-  }
+  "degraded": {}
 }
