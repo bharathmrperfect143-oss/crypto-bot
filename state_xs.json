@@ -39,15 +39,7 @@
     "CRVUSDT": -1.0,
     "SUSHIUSDT": 0.0
   },
-  "pending": {
-    "CRVUSDT": {
-      "action": "ENTER_SHORT",
-      "weight": -1.0,
-      "attempts": 3,
-      "first_ts_ms": 1797736082252,
-      "last_ts_ms": 1797740261650
-    }
-  },
+  "pending": {},
   "confirmed_at": {},
   "dry_run": false
 }
