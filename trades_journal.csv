@@ -144,3 +144,4 @@ signal_id,ts_signal_utc,strategy,symbol,action,brick_value,fast_dir,slow_dir,d_d
 1797736127_XS_CRVUSDT_ENTER_SHORT,2026-12-20T03:08:47Z,XS,CRVUSDT,ENTER_SHORT,,,,,,500.0,46260.22,-0.88,-1.734,-1.438,,3,Sun,accepted,,3,,,,,,,rejected,xs webhook ok but 3Commas has no deal after 3 checks
 1797738192_XS_CRVUSDT_ENTER_SHORT,2026-12-20T03:43:12Z,XS,CRVUSDT,ENTER_SHORT,,,,,,500.0,46423.48,-0.53,-1.387,-1.09,,3,Sun,accepted,,3,,,,,,,rejected,xs webhook ok but 3Commas has no deal after 3 checks
 1797740265_XS_CRVUSDT_ENTER_SHORT,2026-12-20T04:17:45Z,XS,CRVUSDT,ENTER_SHORT,,,,,,500.0,46434.74,-0.147,-1.16,-1.013,,4,Sun,accepted,,3,,,,,,,rejected,xs webhook ok but 3Commas has no deal after 3 checks
+1797775356_I_SOLUSDT_EXIT_ALL,2026-12-20T14:02:36Z,I,SOLUSDT,EXIT_ALL,60.519105271400285,1,,0,,1000,46637.66,-0.946,0.535,-1.367,,14,Sun,accepted,200,,,,,,,,sent,wtalerts http 200

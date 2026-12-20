@@ -1,8 +1,8 @@
 {
   "code_check": {
-    "last_ms": 1797771162458,
+    "last_ms": 1797775359091,
     "checked": true,
-    "bot_paused": true,
+    "bot_paused": false,
     "pairs": 10,
     "codes": 0,
     "matched": 0,
@@ -226,18 +226,7 @@
     "malformed": []
   },
   "confirmed_at": {},
-  "degraded": {
-    "BOT": {
-      "attempts": 3,
-      "blocked": false,
-      "blocked_at_ms": 0,
-      "last_attempt_ms": 1797771162458,
-      "reason": "the 3Commas XS signal bot is PAUSED - every alert is declined, so no order can be opened",
-      "reported": true,
-      "since_ms": 1797763831754,
-      "reported_at_ms": 1797767610989
-    }
-  },
+  "degraded": {},
   "dry_run": false,
   "entry_prices": {
     "BTCUSDT": 46987.91,
@@ -256,7 +245,7 @@
     "XRPUSDT": -1.0
   },
   "last_rebal_ms": 1797728400000,
-  "last_ts_ms": 1797768000000,
+  "last_ts_ms": 1797771600000,
   "pending": {},
   "regime": "BEAR_SHORT_BOT3",
   "sent_signals": [
