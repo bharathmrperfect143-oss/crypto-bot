@@ -1,23 +1,262 @@
 {
-  "last_ts_ms": 1797760800000,
-  "last_rebal_ms": 1797728400000,
-  "regime": "BEAR_SHORT_BOT3",
-  "targets": {
-    "BTCUSDT": -1.0,
-    "ETHUSDT": 0.0,
-    "SOLUSDT": 0.0,
-    "XRPUSDT": -1.0,
-    "ADAUSDT": 0.0,
-    "DOGEUSDT": 0.0,
-    "LINKUSDT": 0.0,
-    "AVAXUSDT": 0.0,
-    "CRVUSDT": 0.0,
-    "SUSHIUSDT": 0.0
+  "code_check": {
+    "checked": true,
+    "codes": 0,
+    "comparable": false,
+    "duplicates": [],
+    "last_ms": 0,
+    "malformed": [],
+    "matched": 0,
+    "mismatched": [],
+    "missing_actions": [],
+    "missing_pairs": [],
+    "not_comparable": [
+      {
+        "action": "ENTER_LONG",
+        "bot_len": 72,
+        "our_len": 64,
+        "pair": "BTCUSDT",
+        "secret": "XS_BTC_ENTER_LONG"
+      },
+      {
+        "action": "ENTER_SHORT",
+        "bot_len": 73,
+        "our_len": 65,
+        "pair": "BTCUSDT",
+        "secret": "XS_BTC_ENTER_SHORT"
+      },
+      {
+        "action": "EXIT_ALL",
+        "bot_len": 71,
+        "our_len": 62,
+        "pair": "BTCUSDT",
+        "secret": "XS_BTC_EXIT_ALL"
+      },
+      {
+        "action": "ENTER_LONG",
+        "bot_len": 72,
+        "our_len": 64,
+        "pair": "ETHUSDT",
+        "secret": "XS_ETH_ENTER_LONG"
+      },
+      {
+        "action": "ENTER_SHORT",
+        "bot_len": 73,
+        "our_len": 65,
+        "pair": "ETHUSDT",
+        "secret": "XS_ETH_ENTER_SHORT"
+      },
+      {
+        "action": "EXIT_ALL",
+        "bot_len": 71,
+        "our_len": 62,
+        "pair": "ETHUSDT",
+        "secret": "XS_ETH_EXIT_ALL"
+      },
+      {
+        "action": "ENTER_LONG",
+        "bot_len": 72,
+        "our_len": 64,
+        "pair": "SOLUSDT",
+        "secret": "XS_SOL_ENTER_LONG"
+      },
+      {
+        "action": "ENTER_SHORT",
+        "bot_len": 73,
+        "our_len": 65,
+        "pair": "SOLUSDT",
+        "secret": "XS_SOL_ENTER_SHORT"
+      },
+      {
+        "action": "EXIT_ALL",
+        "bot_len": 71,
+        "our_len": 62,
+        "pair": "SOLUSDT",
+        "secret": "XS_SOL_EXIT_ALL"
+      },
+      {
+        "action": "ENTER_LONG",
+        "bot_len": 72,
+        "our_len": 64,
+        "pair": "XRPUSDT",
+        "secret": "XS_XRP_ENTER_LONG"
+      },
+      {
+        "action": "ENTER_SHORT",
+        "bot_len": 73,
+        "our_len": 65,
+        "pair": "XRPUSDT",
+        "secret": "XS_XRP_ENTER_SHORT"
+      },
+      {
+        "action": "EXIT_ALL",
+        "bot_len": 71,
+        "our_len": 62,
+        "pair": "XRPUSDT",
+        "secret": "XS_XRP_EXIT_ALL"
+      },
+      {
+        "action": "ENTER_LONG",
+        "bot_len": 72,
+        "our_len": 64,
+        "pair": "ADAUSDT",
+        "secret": "XS_ADA_ENTER_LONG"
+      },
+      {
+        "action": "ENTER_SHORT",
+        "bot_len": 73,
+        "our_len": 65,
+        "pair": "ADAUSDT",
+        "secret": "XS_ADA_ENTER_SHORT"
+      },
+      {
+        "action": "EXIT_ALL",
+        "bot_len": 71,
+        "our_len": 62,
+        "pair": "ADAUSDT",
+        "secret": "XS_ADA_EXIT_ALL"
+      },
+      {
+        "action": "ENTER_LONG",
+        "bot_len": 73,
+        "our_len": 65,
+        "pair": "DOGEUSDT",
+        "secret": "XS_DOGE_ENTER_LONG"
+      },
+      {
+        "action": "ENTER_SHORT",
+        "bot_len": 74,
+        "our_len": 66,
+        "pair": "DOGEUSDT",
+        "secret": "XS_DOGE_ENTER_SHORT"
+      },
+      {
+        "action": "EXIT_ALL",
+        "bot_len": 72,
+        "our_len": 63,
+        "pair": "DOGEUSDT",
+        "secret": "XS_DOGE_EXIT_ALL"
+      },
+      {
+        "action": "ENTER_LONG",
+        "bot_len": 73,
+        "our_len": 65,
+        "pair": "LINKUSDT",
+        "secret": "XS_LINK_ENTER_LONG"
+      },
+      {
+        "action": "ENTER_SHORT",
+        "bot_len": 74,
+        "our_len": 66,
+        "pair": "LINKUSDT",
+        "secret": "XS_LINK_ENTER_SHORT"
+      },
+      {
+        "action": "EXIT_ALL",
+        "bot_len": 72,
+        "our_len": 63,
+        "pair": "LINKUSDT",
+        "secret": "XS_LINK_EXIT_ALL"
+      },
+      {
+        "action": "ENTER_LONG",
+        "bot_len": 73,
+        "our_len": 65,
+        "pair": "AVAXUSDT",
+        "secret": "XS_AVAX_ENTER_LONG"
+      },
+      {
+        "action": "ENTER_SHORT",
+        "bot_len": 74,
+        "our_len": 66,
+        "pair": "AVAXUSDT",
+        "secret": "XS_AVAX_ENTER_SHORT"
+      },
+      {
+        "action": "EXIT_ALL",
+        "bot_len": 72,
+        "our_len": 63,
+        "pair": "AVAXUSDT",
+        "secret": "XS_AVAX_EXIT_ALL"
+      },
+      {
+        "action": "ENTER_LONG",
+        "bot_len": 72,
+        "our_len": 64,
+        "pair": "CRVUSDT",
+        "secret": "XS_CRV_ENTER_LONG"
+      },
+      {
+        "action": "ENTER_SHORT",
+        "bot_len": 73,
+        "our_len": 65,
+        "pair": "CRVUSDT",
+        "secret": "XS_CRV_ENTER_SHORT"
+      },
+      {
+        "action": "EXIT_ALL",
+        "bot_len": 71,
+        "our_len": 62,
+        "pair": "CRVUSDT",
+        "secret": "XS_CRV_EXIT_ALL"
+      },
+      {
+        "action": "ENTER_LONG",
+        "bot_len": 74,
+        "our_len": 66,
+        "pair": "SUSHIUSDT",
+        "secret": "XS_SUSHI_ENTER_LONG"
+      },
+      {
+        "action": "ENTER_SHORT",
+        "bot_len": 75,
+        "our_len": 67,
+        "pair": "SUSHIUSDT",
+        "secret": "XS_SUSHI_ENTER_SHORT"
+      },
+      {
+        "action": "EXIT_ALL",
+        "bot_len": 73,
+        "our_len": 64,
+        "pair": "SUSHIUSDT",
+        "secret": "XS_SUSHI_EXIT_ALL"
+      }
+    ],
+    "pairs": 10
   },
+  "confirmed_at": {},
+  "degraded": {
+    "BOT": {
+      "attempts": 1,
+      "blocked": false,
+      "blocked_at_ms": 0,
+      "last_attempt_ms": 1797763831754,
+      "reason": "the 3Commas XS signal bot is PAUSED - every alert is declined, so no order can be opened",
+      "reported": false,
+      "since_ms": 1797763831754
+    }
+  },
+  "dry_run": false,
   "entry_prices": {
     "BTCUSDT": 46987.91,
     "XRPUSDT": 0.7898
   },
+  "intent": {
+    "ADAUSDT": 0.0,
+    "AVAXUSDT": 0.0,
+    "BTCUSDT": -1.0,
+    "CRVUSDT": -1.0,
+    "DOGEUSDT": 0.0,
+    "ETHUSDT": 0.0,
+    "LINKUSDT": 0.0,
+    "SOLUSDT": 0.0,
+    "SUSHIUSDT": 0.0,
+    "XRPUSDT": -1.0
+  },
+  "last_rebal_ms": 1797728400000,
+  "last_ts_ms": 1797760800000,
+  "pending": {},
+  "regime": "BEAR_SHORT_BOT3",
   "sent_signals": [
     "1797642000000:BTCUSDT:ENTER_SHORT",
     "1797642000000:XRPUSDT:ENTER_SHORT",
@@ -27,245 +266,16 @@
     "1797721376495:CRVUSDT:ENTER_SHORT:repair",
     "1797721640160:CRVUSDT:ENTER_SHORT:repair"
   ],
-  "intent": {
-    "BTCUSDT": -1.0,
-    "ETHUSDT": 0.0,
-    "SOLUSDT": 0.0,
-    "XRPUSDT": -1.0,
+  "targets": {
     "ADAUSDT": 0.0,
-    "DOGEUSDT": 0.0,
-    "LINKUSDT": 0.0,
     "AVAXUSDT": 0.0,
-    "CRVUSDT": -1.0,
-    "SUSHIUSDT": 0.0
-  },
-  "pending": {},
-  "confirmed_at": {},
-  "dry_run": false,
-  "code_check": {
-    "last_ms": 1797766050702,
-    "checked": true,
-    "pairs": 10,
-    "codes": 0,
-    "matched": 0,
-    "comparable": false,
-    "mismatched": [],
-    "not_comparable": [
-      {
-        "secret": "XS_BTC_ENTER_LONG",
-        "pair": "BTCUSDT",
-        "action": "ENTER_LONG",
-        "our_len": 64,
-        "bot_len": 72
-      },
-      {
-        "secret": "XS_BTC_ENTER_SHORT",
-        "pair": "BTCUSDT",
-        "action": "ENTER_SHORT",
-        "our_len": 65,
-        "bot_len": 73
-      },
-      {
-        "secret": "XS_BTC_EXIT_ALL",
-        "pair": "BTCUSDT",
-        "action": "EXIT_ALL",
-        "our_len": 62,
-        "bot_len": 71
-      },
-      {
-        "secret": "XS_ETH_ENTER_LONG",
-        "pair": "ETHUSDT",
-        "action": "ENTER_LONG",
-        "our_len": 64,
-        "bot_len": 72
-      },
-      {
-        "secret": "XS_ETH_ENTER_SHORT",
-        "pair": "ETHUSDT",
-        "action": "ENTER_SHORT",
-        "our_len": 65,
-        "bot_len": 73
-      },
-      {
-        "secret": "XS_ETH_EXIT_ALL",
-        "pair": "ETHUSDT",
-        "action": "EXIT_ALL",
-        "our_len": 62,
-        "bot_len": 71
-      },
-      {
-        "secret": "XS_SOL_ENTER_LONG",
-        "pair": "SOLUSDT",
-        "action": "ENTER_LONG",
-        "our_len": 64,
-        "bot_len": 72
-      },
-      {
-        "secret": "XS_SOL_ENTER_SHORT",
-        "pair": "SOLUSDT",
-        "action": "ENTER_SHORT",
-        "our_len": 65,
-        "bot_len": 73
-      },
-      {
-        "secret": "XS_SOL_EXIT_ALL",
-        "pair": "SOLUSDT",
-        "action": "EXIT_ALL",
-        "our_len": 62,
-        "bot_len": 71
-      },
-      {
-        "secret": "XS_XRP_ENTER_LONG",
-        "pair": "XRPUSDT",
-        "action": "ENTER_LONG",
-        "our_len": 64,
-        "bot_len": 72
-      },
-      {
-        "secret": "XS_XRP_ENTER_SHORT",
-        "pair": "XRPUSDT",
-        "action": "ENTER_SHORT",
-        "our_len": 65,
-        "bot_len": 73
-      },
-      {
-        "secret": "XS_XRP_EXIT_ALL",
-        "pair": "XRPUSDT",
-        "action": "EXIT_ALL",
-        "our_len": 62,
-        "bot_len": 71
-      },
-      {
-        "secret": "XS_ADA_ENTER_LONG",
-        "pair": "ADAUSDT",
-        "action": "ENTER_LONG",
-        "our_len": 64,
-        "bot_len": 72
-      },
-      {
-        "secret": "XS_ADA_ENTER_SHORT",
-        "pair": "ADAUSDT",
-        "action": "ENTER_SHORT",
-        "our_len": 65,
-        "bot_len": 73
-      },
-      {
-        "secret": "XS_ADA_EXIT_ALL",
-        "pair": "ADAUSDT",
-        "action": "EXIT_ALL",
-        "our_len": 62,
-        "bot_len": 71
-      },
-      {
-        "secret": "XS_DOGE_ENTER_LONG",
-        "pair": "DOGEUSDT",
-        "action": "ENTER_LONG",
-        "our_len": 65,
-        "bot_len": 73
-      },
-      {
-        "secret": "XS_DOGE_ENTER_SHORT",
-        "pair": "DOGEUSDT",
-        "action": "ENTER_SHORT",
-        "our_len": 66,
-        "bot_len": 74
-      },
-      {
-        "secret": "XS_DOGE_EXIT_ALL",
-        "pair": "DOGEUSDT",
-        "action": "EXIT_ALL",
-        "our_len": 63,
-        "bot_len": 72
-      },
-      {
-        "secret": "XS_LINK_ENTER_LONG",
-        "pair": "LINKUSDT",
-        "action": "ENTER_LONG",
-        "our_len": 65,
-        "bot_len": 73
-      },
-      {
-        "secret": "XS_LINK_ENTER_SHORT",
-        "pair": "LINKUSDT",
-        "action": "ENTER_SHORT",
-        "our_len": 66,
-        "bot_len": 74
-      },
-      {
-        "secret": "XS_LINK_EXIT_ALL",
-        "pair": "LINKUSDT",
-        "action": "EXIT_ALL",
-        "our_len": 63,
-        "bot_len": 72
-      },
-      {
-        "secret": "XS_AVAX_ENTER_LONG",
-        "pair": "AVAXUSDT",
-        "action": "ENTER_LONG",
-        "our_len": 65,
-        "bot_len": 73
-      },
-      {
-        "secret": "XS_AVAX_ENTER_SHORT",
-        "pair": "AVAXUSDT",
-        "action": "ENTER_SHORT",
-        "our_len": 66,
-        "bot_len": 74
-      },
-      {
-        "secret": "XS_AVAX_EXIT_ALL",
-        "pair": "AVAXUSDT",
-        "action": "EXIT_ALL",
-        "our_len": 63,
-        "bot_len": 72
-      },
-      {
-        "secret": "XS_CRV_ENTER_LONG",
-        "pair": "CRVUSDT",
-        "action": "ENTER_LONG",
-        "our_len": 64,
-        "bot_len": 72
-      },
-      {
-        "secret": "XS_CRV_ENTER_SHORT",
-        "pair": "CRVUSDT",
-        "action": "ENTER_SHORT",
-        "our_len": 65,
-        "bot_len": 73
-      },
-      {
-        "secret": "XS_CRV_EXIT_ALL",
-        "pair": "CRVUSDT",
-        "action": "EXIT_ALL",
-        "our_len": 62,
-        "bot_len": 71
-      },
-      {
-        "secret": "XS_SUSHI_ENTER_LONG",
-        "pair": "SUSHIUSDT",
-        "action": "ENTER_LONG",
-        "our_len": 66,
-        "bot_len": 74
-      },
-      {
-        "secret": "XS_SUSHI_ENTER_SHORT",
-        "pair": "SUSHIUSDT",
-        "action": "ENTER_SHORT",
-        "our_len": 67,
-        "bot_len": 75
-      },
-      {
-        "secret": "XS_SUSHI_EXIT_ALL",
-        "pair": "SUSHIUSDT",
-        "action": "EXIT_ALL",
-        "our_len": 64,
-        "bot_len": 73
-      }
-    ],
-    "missing_pairs": [],
-    "missing_actions": [],
-    "duplicates": [],
-    "malformed": []
-  },
-  "degraded": {}
+    "BTCUSDT": -1.0,
+    "CRVUSDT": 0.0,
+    "DOGEUSDT": 0.0,
+    "ETHUSDT": 0.0,
+    "LINKUSDT": 0.0,
+    "SOLUSDT": 0.0,
+    "SUSHIUSDT": 0.0,
+    "XRPUSDT": -1.0
+  }
 }
