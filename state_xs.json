@@ -1,5 +1,5 @@
 {
-  "last_ts_ms": 1797724800000,
+  "last_ts_ms": 1797728400000,
   "last_rebal_ms": 1797642000000,
   "regime": "BEAR_SHORT_BOT3",
   "targets": {
@@ -27,7 +27,6 @@
     "1797721376495:CRVUSDT:ENTER_SHORT:repair",
     "1797721640160:CRVUSDT:ENTER_SHORT:repair"
   ],
-  "dry_run": false,
   "intent": {
     "BTCUSDT": -1.0,
     "ETHUSDT": 0.0,
@@ -40,6 +39,15 @@
     "CRVUSDT": -1.0,
     "SUSHIUSDT": 0.0
   },
-  "pending": {},
-  "confirmed_at": {}
+  "pending": {
+    "CRVUSDT": {
+      "action": "ENTER_SHORT",
+      "weight": -1.0,
+      "attempts": 1,
+      "first_ts_ms": 1797732186451,
+      "last_ts_ms": 1797732186451
+    }
+  },
+  "confirmed_at": {},
+  "dry_run": false
 }
