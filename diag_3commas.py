@@ -372,10 +372,19 @@ def dump_xs_signal_logs():
             continue
         created = entry.get("createdAt") or entry.get("updatedAt") or ""
         status = entry.get("status") or ""
-        msg = _mask_text(
-            str(entry.get("message") or entry.get("comment") or "")
-        )
-        print(f"    {created} [{status}] {msg}")
+        # every scalar field is printed, masked: the "message" field holds
+        # the wtalerts order code (a credential), the "comment" field is
+        # where 3Commas puts the REASON an alert was declined
+        parts = []
+        for key, val in entry.items():
+            if key in ("createdAt", "updatedAt", "status"):
+                continue
+            if isinstance(val, (dict, list)):
+                continue
+            txt = _mask_text(str(val))
+            if txt:
+                parts.append(f"{key}={txt}")
+        print(f"    {created} [{status}] " + " | ".join(parts))
     return True
 
 
