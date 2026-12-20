@@ -5454,9 +5454,9 @@ def xs_run_once(
                 xs_save_state(state, spath)
             for sym, ep, age_min in fired:
                 print(
-                    f"XS_ALARM: the {sym} leg has been DEGRADED for "
-                    f"{age_min:.0f} min - 3Commas would not open it "
-                    f"(attempts={ep.get('attempts', 0)}, "
+                    f"XS_ALARM: {sym} has been DEGRADED for "
+                    f"{age_min:.0f} min - {ep.get('reason') or '3Commas "
+                    f"would not open it'} (attempts={ep.get('attempts', 0)}, "
                     f"blocked={bool(ep.get('blocked'))}). This alarm fires "
                     f"ONCE per episode."
                 )
