@@ -388,6 +388,42 @@ def dump_xs_signal_logs():
     return True
 
 
+def dump_signal_bots_pause():
+    """Print the pause state of EVERY signal bot (names only, no codes).
+
+    The XS bot was paused since 2026-12-19 and every alert it received
+    was declined ("Bot on pause") - a paused signal bot cannot open ANY
+    order, and nothing in the repo noticed. This dump makes the same
+    fault visible for every bot, not just the XS one.
+    """
+    print("\n" + "=" * 70)
+    print("ALL signal bots: pause state (names only, no codes)")
+    print("=" * 70)
+    ok, data = call_json("GET", "/open_api/signal_bots")
+    if not ok:
+        print(f"[FAIL] GET /open_api/signal_bots -> {data}")
+        return False
+    items = _items_of(data)
+    paused = []
+    for it in sorted(items, key=lambda x: _bot_name_of(x)):
+        if not isinstance(it, dict):
+            continue
+        name = _bot_name_of(it) or "(no name)"
+        is_paused = bool(it.get("pause"))
+        if is_paused:
+            paused.append(name)
+        print(
+            f"    {name:42s} pause={'YES' if is_paused else 'no ':3s} "
+            f"enabled={it.get('enabled')}  time={it.get('time')}"
+        )
+    print(f"  signal bots: {len(items)}   PAUSED: {len(paused)}")
+    if paused:
+        print("  ** a paused signal bot DECLINES every alert it receives **")
+        for name in paused:
+            print(f"     - {name}")
+    return True
+
+
 def main():
     print("=" * 70)
     print("3Commas v2 REST API endpoint discovery")
@@ -431,6 +467,7 @@ def main():
     dump_xs_signal_bot()
     dump_xs_signal_bot_alerts()
     dump_xs_signal_logs()
+    dump_signal_bots_pause()
 
 
 if __name__ == "__main__":
