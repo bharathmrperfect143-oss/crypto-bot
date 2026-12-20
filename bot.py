@@ -3446,6 +3446,37 @@ XS_PENDING_MAX_ATTEMPTS = 3
 # agree on which live deals belong to XS
 XS_BOT_NAME_SUBSTR = "xs-"
 
+# ---------------------------------------------------------------------------
+# DEGRADED LEGS: EPISODES, BLOCKING, LATCHED ALARM (2026-12-20)
+#
+# On 2026-12-20 the owner received two Telegram streams for ONE problem:
+#   - healthchecks.io "renko-bot is DOWN" every ~31 min, because the bot
+#     job exits 1 when a self-heal leg could not be confirmed, and
+#   - 3Commas "Signal Bot Issues #23119 | XS-Top10" for every CRV order,
+#     because 3Commas cannot open that leg either.
+#
+# The job exit code is this project's "the BOT is stuck" alarm (see the
+# staleness checks above): one unopenable leg must NOT flap it - a real
+# outage would be buried under the noise. So:
+#   1. a leg 3Commas will not open is recorded as a DEGRADED leg
+#      (state["degraded"]),
+#   2. after XS_DEGRADE_ALARM_MIN the job fails ONCE per episode
+#      (latched: it never repeats while the leg stays broken),
+#   3. after XS_PENDING_MAX_ATTEMPTS the leg is BLOCKED: no more attempts
+#      (every attempt makes 3Commas raise another error and the owner
+#      gets another Telegram) and the daily rebalance does not re-send it.
+# ---------------------------------------------------------------------------
+XS_DEGRADE_ALARM_MIN = 60
+XS_BLOCK_COOLDOWN_H = 24
+# the code check (the sha256 fingerprint comparison between our GitHub
+# secrets and the codes the 3Commas signal bot actually holds) runs at
+# most once an hour - one API call per hour, not one per 5-minute tick
+XS_CODE_CHECK_INTERVAL_MS = 3_600_000
+# a fingerprint is a sha256 prefix - the code itself is NEVER printed
+XS_CODE_FP_LEN = 12
+# the length a 3Commas wtalerts order code has (observed: len=24)
+XS_CODE_LEN = 24
+
 
 def xs_secret_names_for(symbol):
     coin = symbol.removesuffix("USDT")
@@ -3507,6 +3538,444 @@ def xs_check_secrets(warn_only=False, env=None):
         print("xs_check_secrets: WARN ONLY - continuing")
         return 0
     return 1
+
+
+# ---------------------------------------------------------------------------
+# DEGRADED LEGS (state["degraded"]) + THE LATCHED EPISODE ALARM (D1/D2)
+# ---------------------------------------------------------------------------
+
+
+def xs_code_fingerprint(code):
+    """sha256 prefix of a webhook code.
+
+    The fingerprint PROVES that two codes are equal without printing
+    either of them. 12 hex chars of a sha256 over a 24-char secret is
+    not reversible (2^48 of a 2^96 space) and reveals nothing.
+    """
+    s = str(code or "")
+    if not s:
+        return ""
+    return hashlib.sha256(s.encode("utf-8")).hexdigest()[:XS_CODE_FP_LEN]
+
+
+def xs_code_shape(code):
+    """(length, hex?) of a code - used for the malformed report only."""
+    s = str(code or "").strip()
+    is_hex = bool(s) and all(c in "0123456789abcdefABCDEF" for c in s)
+    return len(s), ("yes" if is_hex else "no")
+
+
+def xs_degrade_map(state):
+    """The degraded map of the state (created on demand)."""
+    deg = state.get("degraded")
+    if not isinstance(deg, dict):
+        deg = {}
+        state["degraded"] = deg
+    return deg
+
+
+def xs_degrade_mark(state, sym, reason, now_ms, code_fp="", blocked=False,
+                    block_reason=""):
+    """Record (or refresh) the degradation episode of one leg."""
+    deg = xs_degrade_map(state)
+    ep = deg.get(sym)
+    if not isinstance(ep, dict):
+        ep = {
+            "since_ms": int(now_ms),
+            "attempts": 0,
+            "reported": False,
+            "blocked": False,
+            "blocked_at_ms": 0,
+        }
+        deg[sym] = ep
+    ep["attempts"] = int(ep.get("attempts", 0)) + 1
+    ep["last_attempt_ms"] = int(now_ms)
+    ep["reason"] = str(reason)
+    if code_fp:
+        ep["code_fp"] = code_fp
+    if blocked:
+        ep["blocked"] = True
+        ep["blocked_at_ms"] = int(now_ms)
+        ep["block_reason"] = str(block_reason or "attempt_cap")
+    return ep
+
+
+def xs_degrade_clear(state, sym):
+    """The leg works again - the episode ends and the alarm re-arms."""
+    deg = state.get("degraded")
+    if isinstance(deg, dict) and sym in deg:
+        deg.pop(sym, None)
+        return True
+    return False
+
+
+def xs_blocked_symbols(state):
+    """The symbols whose legs are blocked (no attempts until unblocked)."""
+    deg = state.get("degraded") or {}
+    out = set()
+    if isinstance(deg, dict):
+        for sym, ep in deg.items():
+            if isinstance(ep, dict) and ep.get("blocked"):
+                out.add(sym)
+    return out
+
+
+def xs_degrade_alarm(state, now_ms):
+    """The latched alarm: fire ONCE per degradation episode.
+
+    An episode starts with the first failed attempt of a leg and ends
+    when the leg finally opens. While it lasts the alarm fires exactly
+    once, so the owner gets one DOWN + one UP per broken leg instead of
+    one pair every 30 minutes.
+
+    Returns the list of (symbol, episode, age_min) that fired now.
+    """
+    deg = state.get("degraded") or {}
+    fired = []
+    if not isinstance(deg, dict):
+        return fired
+    for sym in sorted(deg.keys()):
+        ep = deg.get(sym)
+        if not isinstance(ep, dict) or ep.get("reported"):
+            continue
+        since = int(ep.get("since_ms") or 0)
+        if since <= 0:
+            continue
+        age_min = (int(now_ms) - since) / 60000.0
+        if age_min < XS_DEGRADE_ALARM_MIN:
+            continue
+        ep["reported"] = True
+        ep["reported_at_ms"] = int(now_ms)
+        fired.append((sym, ep, age_min))
+    return fired
+
+
+# ---------------------------------------------------------------------------
+# THE CODE CHECK (D4): prove WHY a leg fails - fingerprints only
+#
+# The 30 GitHub secrets hold the wtalerts ORDER CODES of the XS signal
+# bot's pairs. The bot itself holds the same codes. If they differ for
+# one pair, that pair can never open - which is exactly what happened
+# to CRVUSDT on 2026-12-19. This check compares them with sha256
+# fingerprints and NEVER prints a code.
+# ---------------------------------------------------------------------------
+
+
+def _xs_v2_get(path, label):
+    """GET a 3Commas v2 path. Returns the parsed body, or None.
+
+    The URL is NEVER printed and the raw exception string is NEVER
+    printed: the signal-bot paths carry the bot's own code and urllib
+    embeds the full URL in its error messages.
+    """
+    sig, ts = _v2_sign("GET", path, "", THREECOMMAS_API_SECRET)
+    req = urllib.request.Request(
+        THREECOMMAS_API_BASE + path,
+        headers={
+            "X-API-Key": THREECOMMAS_API_KEY,
+            "X-Signature": sig,
+            "X-Timestamp": ts,
+            "X-Recv-Window": str(THREECOMMAS_RECV_MS),
+            "User-Agent": "renko-bot-xs-codecheck",
+        },
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        try:
+            e.close()
+        except Exception:
+            pass
+        print(f"  XS code check: {label} failed (HTTP {e.code})")
+        return None
+    except Exception as e:
+        print(f"  XS code check: {label} failed ({type(e).__name__})")
+        return None
+
+
+def xs_signal_bot_code():
+    """The XS Signal Bot's own code. NEVER printed, never logged."""
+    if not THREECOMMAS_API_KEY or not THREECOMMAS_API_SECRET:
+        return None
+    data = _xs_v2_get("/open_api/signal_bots", "the signal bot list")
+    items = []
+    if isinstance(data, list):
+        items = data
+    elif isinstance(data, dict):
+        for k in ("items", "data", "result", "signalBots", "results"):
+            if isinstance(data.get(k), list):
+                items = data[k]
+                break
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        name = str(it.get("name") or it.get("title") or it.get("botName") or "")
+        if XS_BOT_NAME_SUBSTR in name.lower():
+            code = str(it.get("code") or "").strip()
+            if code:
+                return code
+    return None
+
+
+def xs_action_key(raw):
+    """Map a 3Commas action name onto ENTER_LONG / ENTER_SHORT / EXIT_ALL.
+
+    Tolerant on purpose: the runtime shape of the alert templates is not
+    documented, so "enter_long", "enterLong", "long" and "buy" all have
+    to land on the same action.
+    """
+    k = "".join(ch for ch in str(raw).lower() if ch.isalnum())
+    if "exit" in k:
+        return "EXIT_ALL"
+    if "long" in k:
+        return "ENTER_LONG"
+    if "short" in k:
+        return "ENTER_SHORT"
+    return None
+
+
+def xs_parse_alert_codes(payload):
+    """Extract {pair: {action: code}} from the /alerts payload.
+
+    Tolerant by design: it accepts the documented
+    {"webhookUrl":..., "alerts": {pair: {"codes": {action: code}}}} shape,
+    a bare {pair: {"codes": ...}} mapping and a bare {pair: {action: code}}
+    mapping. The webhookUrl is never returned - it is a credential.
+    """
+    out = {}
+    if not isinstance(payload, dict):
+        return out
+    cand = payload.get("alerts")
+    if not isinstance(cand, dict):
+        cand = payload
+    for pair, val in cand.items():
+        if not isinstance(val, dict):
+            continue
+        codes = val.get("codes")
+        if not isinstance(codes, dict):
+            codes = val
+        norm = xs_normalize_pair(pair)
+        if not norm:
+            continue
+        entry = out.setdefault(norm, {})
+        for raw_action, code in codes.items():
+            if not isinstance(code, str) or not code.strip():
+                continue
+            act = xs_action_key(raw_action)
+            if not act:
+                continue
+            entry.setdefault(act, code.strip())
+    return out
+
+
+def xs_compare_codes(secret_codes, bot_codes):
+    """Compare our webhook codes with the codes the bot holds.
+
+    secret_codes: {secret_name: code}   (from the GitHub secrets)
+    bot_codes:    {pair: {action: code}} (from the /alerts endpoint)
+
+    The report contains NO secret material - only names, lengths and
+    12-char fingerprints.
+    """
+    report = {
+        "pairs": len(bot_codes),
+        "codes": 0,
+        "matched": 0,
+        "mismatched": [],
+        "missing_pairs": [],
+        "missing_actions": [],
+        "duplicates": [],
+        "malformed": [],
+        "blocked": [],
+    }
+    # duplicates among our own secrets (a copy-paste bug: the same code
+    # bound to two pairs - the second pair can never open)
+    by_fp = {}
+    for name in sorted(secret_codes.keys()):
+        code = str(secret_codes.get(name, "") or "").strip()
+        if not code:
+            continue
+        by_fp.setdefault(xs_code_fingerprint(code), []).append(name)
+    for fp in sorted(by_fp.keys()):
+        names = by_fp[fp]
+        for i in range(len(names)):
+            for j in range(i + 1, len(names)):
+                report["duplicates"].append(
+                    {"a": names[i], "b": names[j], "fp": fp}
+                )
+    for name in sorted(secret_codes.keys()):
+        code = str(secret_codes.get(name, "") or "").strip()
+        if not code:
+            continue
+        ln, hexs = xs_code_shape(code)
+        if ln != XS_CODE_LEN:
+            report["malformed"].append(
+                {"secret": name, "len": ln, "hex": hexs}
+            )
+    for sym in XS_SYMBOLS:
+        pair_codes = bot_codes.get(sym)
+        if not pair_codes:
+            report["missing_pairs"].append(sym)
+            continue
+        el, es, ex = xs_secret_names_for(sym)
+        for act, sec_name in (
+            ("ENTER_LONG", el),
+            ("ENTER_SHORT", es),
+            ("EXIT_ALL", ex),
+        ):
+            our = str(secret_codes.get(sec_name, "") or "").strip()
+            theirs = pair_codes.get(act)
+            if not our:
+                continue
+            if not theirs:
+                report["missing_actions"].append(
+                    {"secret": sec_name, "pair": sym, "action": act}
+                )
+                continue
+            report["codes"] += 1
+            our_fp = xs_code_fingerprint(our)
+            their_fp = xs_code_fingerprint(theirs)
+            if our_fp == their_fp:
+                report["matched"] += 1
+            else:
+                report["mismatched"].append({
+                    "secret": sec_name,
+                    "pair": sym,
+                    "action": act,
+                    "our_fp": our_fp,
+                    "bot_fp": their_fp,
+                })
+                if sym not in report["blocked"]:
+                    report["blocked"].append(sym)
+    return report
+
+
+def xs_code_check(state, env=None, alerts_fetcher=None, now_ms=None,
+                  force=False):
+    """Compare our webhook codes with the codes the 3Commas bot holds.
+
+    READ-ONLY: this check never places an order. It runs at most once an
+    hour (state["code_check"]["last_ms"]) and it is FAIL-OPEN: without
+    evidence (the endpoint cannot be read, or the payload has no
+    pair/code structure) nothing is blocked.
+
+    Returns (ran: bool, report: dict | None).
+    """
+    if now_ms is None:
+        now_ms = int(time.time() * 1000)
+    prev = state.get("code_check") or {}
+    last = int(prev.get("last_ms") or 0) if isinstance(prev, dict) else 0
+    if not force and last and (int(now_ms) - last) < XS_CODE_CHECK_INTERVAL_MS:
+        return False, None
+
+    src = os.environ if env is None else env
+    secret_codes = {
+        n: str(src.get(n, "") or "").strip() for n in XS_ALL_SECRET_NAMES
+    }
+
+    if alerts_fetcher is not None:
+        bot_codes = alerts_fetcher() or {}
+    else:
+        bot_codes = {}
+        bot_code = xs_signal_bot_code()
+        if bot_code:
+            payload = _xs_v2_get(
+                f"/open_api/signal_bots/{bot_code}/alerts",
+                "the signal bot alert templates",
+            )
+            bot_codes = xs_parse_alert_codes(payload)
+
+    if not bot_codes:
+        state["code_check"] = {
+            "last_ms": int(now_ms),
+            "checked": False,
+            "reason": "the 3Commas alert templates could not be read",
+        }
+        return True, None
+
+    report = xs_compare_codes(secret_codes, bot_codes)
+    state["code_check"] = {
+        "last_ms": int(now_ms),
+        "checked": True,
+        "pairs": report["pairs"],
+        "codes": report["codes"],
+        "matched": report["matched"],
+        "mismatched": report["mismatched"],
+        "missing_pairs": report["missing_pairs"],
+        "missing_actions": report["missing_actions"],
+        "duplicates": report["duplicates"],
+        "malformed": report["malformed"],
+    }
+    print(
+        f"  XS code check: {report['pairs']} pair(s), {report['codes']} code(s) "
+        f"compared, {report['matched']} matching, "
+        f"{len(report['mismatched'])} mismatched"
+    )
+    for mm in report["mismatched"]:
+        print(
+            f"  XS code check: {mm['secret']} does not match the code the bot "
+            f"holds for {mm['pair']} ({mm['action']}) - our fp={mm['our_fp']} "
+            f"bot fp={mm['bot_fp']}"
+        )
+    for dup in report["duplicates"]:
+        print(
+            f"  XS code check: {dup['a']} duplicates {dup['b']} (fp={dup['fp']})"
+        )
+    for mal in report["malformed"]:
+        print(
+            f"  XS code check: {mal['secret']} is malformed "
+            f"(len={mal['len']}, hex={mal['hex']})"
+        )
+    for sym in report["missing_pairs"]:
+        print(f"  XS code check: the bot has no pair entry for {sym}")
+
+    # a definitive mismatch blocks that pair: another order would only
+    # make 3Commas raise another error
+    for mm in report["mismatched"]:
+        sym = mm.get("pair")
+        if not sym:
+            continue
+        deg = xs_degrade_map(state)
+        ep = deg.get(sym)
+        if not isinstance(ep, dict):
+            ep = {
+                "since_ms": int(now_ms),
+                "attempts": 0,
+                "reported": False,
+                "blocked": False,
+                "blocked_at_ms": 0,
+            }
+            deg[sym] = ep
+        ep["blocked"] = True
+        ep["blocked_at_ms"] = int(now_ms)
+        ep["block_reason"] = "code_mismatch"
+        ep["reason"] = (
+            "the webhook code does not match the code the 3Commas bot holds"
+        )
+        ep["code_fp"] = mm.get("our_fp", "")
+        print(
+            f"  XS code check: {sym} is BLOCKED - the secret does not match "
+            "the bot's code (no more orders for that pair until it is fixed)"
+        )
+
+    # a code mismatch that has been fixed unblocks the pair again
+    mismatch_syms = set(report["blocked"])
+    for sym in sorted(xs_blocked_symbols(state)):
+        ep = (state.get("degraded") or {}).get(sym) or {}
+        if ep.get("block_reason") != "code_mismatch":
+            continue
+        if sym in mismatch_syms:
+            continue
+        ep["blocked"] = False
+        ep["block_reason"] = ""
+        ep["code_fp"] = ""
+        print(
+            f"  XS code check: the code for {sym} matches again - the leg "
+            "is unblocked"
+        )
+    return True, report
 
 
 def xs_http_get_json(url, tries=4, backoff=1.5):
@@ -4061,6 +4530,35 @@ def _xs_mark_pending(pending, sym, leg_act, post_w, now_ms):
     return pending[sym]
 
 
+def _xs_leg_failed(state, sym, reason, now_ms, code, pending,
+                     leg_act, post_w):
+    """Record that one leg did not open on 3Commas (D1/D3).
+
+    - a normal failure creates/refreshes the DEGRADED episode of the leg
+      and puts the leg into the pending retry queue,
+    - a BLOCKED leg stays blocked: no pending entry, no retry (another
+      attempt would only make 3Commas raise another error and the owner
+      get another Telegram).
+
+    The code itself is never printed - only its sha256 fingerprint.
+    """
+    deg = xs_degrade_map(state)
+    ep = deg.get(sym)
+    fp = xs_code_fingerprint(code) if code else ""
+    if isinstance(ep, dict) and ep.get("blocked"):
+        pending.pop(sym, None)
+        ep["attempts"] = int(ep.get("attempts", 0)) + 1
+        ep["last_attempt_ms"] = int(now_ms)
+        ep["reason"] = str(reason)
+        ep["blocked_at_ms"] = int(now_ms)
+        if fp:
+            ep["code_fp"] = fp
+    else:
+        _xs_mark_pending(pending, sym, leg_act, post_w, now_ms)
+        xs_degrade_mark(state, sym, reason, now_ms, code_fp=fp)
+    print(f"  XS DEGRADED {sym}: {reason}")
+
+
 def xs_execute_legs(legs, slot_ms, state, amount_usdt, dry_run=True, env=None, sender=None,
                     verify=None, now_ms=None, tag="", actual_targets=None, pending=None):
     """Send XS legs and record ONLY what 3Commas really accepted.
@@ -4120,7 +4618,10 @@ def xs_execute_legs(legs, slot_ms, state, amount_usdt, dry_run=True, env=None, s
         if not ok:
             all_ok = False
             if not dry_run:
-                _xs_mark_pending(pending, sym, leg_act, post_w, now_ms)
+                _xs_leg_failed(
+                    state, sym, "the wtalerts webhook failed", now_ms, code,
+                    pending, leg_act, post_w,
+                )
                 xs_journal_update(
                     sid, status="rejected", notes="xs webhook failed"
                 )
@@ -4142,6 +4643,13 @@ def xs_execute_legs(legs, slot_ms, state, amount_usdt, dry_run=True, env=None, s
             if len(sent_log) > XS_MAX_SENT_LOG:
                 sent_log = sent_log[-XS_MAX_SENT_LOG:]
             pending.pop(sym, None)
+            # the leg opened -> the degradation episode ends and the alarm
+            # re-arms for a future episode
+            if xs_degrade_clear(state, sym):
+                print(
+                    f"  XS RECOVERED {sym} - the leg opened on 3Commas, the "
+                    "degradation episode is closed"
+                )
             # remember WHEN this position was confirmed - the drift repair
             # needs it to tell "the order has not landed yet" apart from
             # "the position is really gone"
@@ -4170,7 +4678,12 @@ def xs_execute_legs(legs, slot_ms, state, amount_usdt, dry_run=True, env=None, s
             all_ok = False
             if leg_act == "EXIT_ALL":
                 failed_exit.add(sym)
-            _xs_mark_pending(pending, sym, leg_act, post_w, now_ms)
+            _xs_leg_failed(
+                state, sym,
+                "3Commas did not open the leg after "
+                f"{XS_VERIFY_TRIES} checks",
+                now_ms, code, pending, leg_act, post_w,
+            )
             xs_journal_update(
                 sid, status="rejected", deal_id="",
                 verify_attempt=XS_VERIFY_TRIES,
@@ -4292,7 +4805,8 @@ def xs_drift_repair(believed, desired, pending, xs_deals, now_ms,
     return legs, believed, pending, info
 
 
-def xs_pending_retry_legs(believed, desired, pending, xs_deals, now_ms):
+def xs_pending_retry_legs(believed, desired, pending, xs_deals, now_ms,
+                          degraded=None):
     """Legs to retry for the entries that never got confirmed on 3Commas.
 
     A pending leg is re-sent only when ALL of these hold:
@@ -4326,6 +4840,15 @@ def xs_pending_retry_legs(believed, desired, pending, xs_deals, now_ms):
         attempts = int(p.get("attempts", 0))
         last = int(p.get("last_ts_ms", 0))
         b = float(believed.get(sym, 0.0))
+        if isinstance(degraded, dict):
+            ep = degraded.get(sym) or {}
+            if isinstance(ep, dict) and ep.get("blocked"):
+                # a BLOCKED leg is owned by xs_blocked_retest_legs() - it is
+                # re-tested only when its webhook code changes or after the
+                # 24h cooldown
+                pending.pop(sym, None)
+                info.append(f"{sym}: BLOCKED - no pending retry")
+                continue
         if action == "EXIT_ALL":
             if b == 0.0:
                 pending.pop(sym, None)
@@ -4362,6 +4885,27 @@ def xs_pending_retry_legs(believed, desired, pending, xs_deals, now_ms):
                 "target set to 0. The strategy runs one leg under-exposed "
                 "instead of holding a phantom position."
             )
+            if isinstance(degraded, dict):
+                # D3: the leg is BLOCKED. Every further attempt makes
+                # 3Commas raise another error (and the owner another
+                # Telegram). It is re-tested when its webhook code changes
+                # or after the XS_BLOCK_COOLDOWN_H cooldown.
+                ep = degraded.get(sym)
+                if not isinstance(ep, dict):
+                    ep = {
+                        "since_ms": int(now_ms),
+                        "attempts": 0,
+                        "reported": False,
+                        "blocked": False,
+                        "blocked_at_ms": 0,
+                    }
+                    degraded[sym] = ep
+                ep["blocked"] = True
+                ep["blocked_at_ms"] = int(now_ms)
+                ep["block_reason"] = "attempt_cap"
+                ep.setdefault(
+                    "reason", "3Commas would not open the leg"
+                )
             continue
         if now_ms - last < min_gap_ms:
             continue
@@ -4369,6 +4913,81 @@ def xs_pending_retry_legs(believed, desired, pending, xs_deals, now_ms):
             (sym, "ENTER_LONG" if weight > 0 else "ENTER_SHORT", weight)
         )
     return legs, believed, pending, info
+
+
+def xs_filter_blocked_legs(legs, state):
+    """Drop the ENTRY legs of a BLOCKED symbol.
+
+    A blocked symbol must not receive new orders: every attempt makes
+    3Commas raise another "Signal Bot Issues" error and the owner get
+    another Telegram.
+
+    EXIT legs are NEVER dropped: closing a position that really exists
+    is risk-reducing and must always stay possible.
+    """
+    blocked = xs_blocked_symbols(state)
+    if not blocked:
+        return legs
+    out = []
+    for lg in legs:
+        if lg[0] in blocked and lg[1] in ("ENTER_LONG", "ENTER_SHORT"):
+            continue
+        out.append(lg)
+    return out
+
+
+def xs_blocked_retest_legs(state, desired, now_ms, env=None):
+    """One test attempt for a BLOCKED leg (D3).
+
+    A blocked leg is re-tested when EITHER
+      (a) the fingerprint of its webhook code CHANGED - the operator fixed
+          the secret, so the leg deserves another try at once, or
+      (b) the XS_BLOCK_COOLDOWN_H cooldown has passed since the block.
+
+    A leg whose code check still reports a MISMATCH is not tested at all:
+    the mismatch is the diagnosis, and another order would only make
+    3Commas raise another error.
+
+    Returns (legs, notes). The leg stays blocked while the test runs: a
+    failed test keeps it blocked (one attempt per cooldown), a successful
+    test closes the episode (the confirmed leg clears the degradation).
+    """
+    src = os.environ if env is None else env
+    deg = state.get("degraded") or {}
+    cc = state.get("code_check") or {}
+    mismatched = set()
+    for mm in (cc.get("mismatched") or []) if isinstance(cc, dict) else []:
+        if isinstance(mm, dict) and mm.get("pair"):
+            mismatched.add(mm["pair"])
+    legs = []
+    notes = []
+    for sym in sorted(xs_blocked_symbols(state)):
+        ep = deg.get(sym) or {}
+        want = float(desired.get(sym, 0.0))
+        if want == 0.0:
+            continue
+        act = "ENTER_LONG" if want > 0 else "ENTER_SHORT"
+        el, es, _ex = xs_secret_names_for(sym)
+        sec_name = el if want > 0 else es
+        fp_now = xs_code_fingerprint(str(src.get(sec_name, "") or "").strip())
+        fp_old = str(ep.get("code_fp") or "")
+        changed = bool(fp_now) and bool(fp_old) and fp_now != fp_old
+        blocked_at = int(ep.get("blocked_at_ms") or 0)
+        cooled = (int(now_ms) - blocked_at) >= XS_BLOCK_COOLDOWN_H * 3_600_000
+        if sym in mismatched:
+            notes.append(
+                f"{sym}: the code check still reports a mismatch - no test "
+                "order is sent"
+            )
+            continue
+        if not (changed or cooled):
+            continue
+        legs.append((sym, act, want))
+        notes.append(
+            f"{sym}: re-testing the blocked leg "
+            f"({'the webhook code changed' if changed else 'the cooldown expired'})"
+        )
+    return legs, notes
 
 
 def xs_drift_cycle(state, now_ms, amount_usdt, sender=None, verify=None,
@@ -4408,19 +5027,25 @@ def xs_drift_cycle(state, now_ms, amount_usdt, sender=None, verify=None,
     }
     pending = dict(state.get("pending") or {})
     confirmed_at = dict(state.get("confirmed_at") or {})
+    degraded = xs_degrade_map(state)
     before = (dict(believed), dict(pending))
+    degraded_before = json.dumps(degraded, sort_keys=True, default=str)
 
     legs, believed, pending, info = xs_drift_repair(
         believed, desired, pending, xs_deals, now_ms, confirmed_at
     )
+    # a BLOCKED symbol must not be re-entered by the drift repair either
+    legs = xs_filter_blocked_legs(legs, state)
     rlegs, believed, pending, info2 = xs_pending_retry_legs(
-        believed, desired, pending, xs_deals, now_ms
+        believed, desired, pending, xs_deals, now_ms, degraded=degraded
     )
+    blegs, binfo = xs_blocked_retest_legs(state, desired, now_ms)
+    info2 = info2 + binfo
 
     # at most one leg per symbol per cycle
     merged = []
     seen = set()
-    for leg in legs + rlegs:
+    for leg in legs + rlegs + blegs:
         if leg[0] in seen:
             continue
         seen.add(leg[0])
@@ -4429,6 +5054,8 @@ def xs_drift_cycle(state, now_ms, amount_usdt, sender=None, verify=None,
     for line in info + info2:
         print(f"  XS drift: {line}")
     if believed != before[0] or pending != before[1]:
+        changed = True
+    if json.dumps(degraded, sort_keys=True, default=str) != degraded_before:
         changed = True
 
     all_ok = True
@@ -4453,6 +5080,7 @@ def xs_drift_cycle(state, now_ms, amount_usdt, sender=None, verify=None,
     # move to 0 so the bot stops believing in a position that never existed
     state["targets"] = believed
     state["pending"] = pending
+    state["degraded"] = degraded
 
     # the entry price of a position that was just (re-)entered is filled in
     # by the next hourly cycle; keep the prices of the positions that are
@@ -4676,18 +5304,42 @@ def xs_run_once(
         # red in the reconcile job forever. Dry runs never touch it - they
         # have no live positions to reconcile.
         if not dry_run:
+            # ---- D4: the hourly code check (read-only, fingerprints) ---
+            # Compares our 30 webhook codes with the codes the 3Commas
+            # signal bot holds and blocks the pairs that cannot match.
+            cc_ran, _cc_report = xs_code_check(state, now_ms=ref_now_ms)
             changed, heal_ok, _heal_info = xs_drift_cycle(
                 state, ref_now_ms, amount_usdt, sender=sender, verify=verify,
                 deals_fetcher=deals_fetcher,
             )
-            if changed and save_state:
+            # ---- D2: the latched degradation alarm ---------------------
+            # Fires ONCE per episode: the owner gets one DOWN + one UP per
+            # broken leg instead of one pair every 30 minutes.
+            fired = xs_degrade_alarm(state, ref_now_ms)
+            if (changed or cc_ran or fired) and save_state:
                 xs_save_state(state, spath)
-            if not heal_ok:
+            for sym, ep, age_min in fired:
                 print(
-                    "XS_ERROR: a self-heal leg was not confirmed on 3Commas - "
-                    "it stays pending and will be retried"
+                    f"XS_ALARM: the {sym} leg has been DEGRADED for "
+                    f"{age_min:.0f} min - 3Commas would not open it "
+                    f"(attempts={ep.get('attempts', 0)}, "
+                    f"blocked={bool(ep.get('blocked'))}). This alarm fires "
+                    f"ONCE per episode."
                 )
+            if fired:
+                # the latched alarm is the ONLY XS condition that fails the
+                # job - see the comment at the XS_DEGRADE_ALARM_MIN block
                 return 1
+            if not heal_ok:
+                # D1: a leg 3Commas will not open must NOT fail the job.
+                # The job exit code is this project's "the BOT is stuck"
+                # alarm; one unopenable leg is recorded as DEGRADED and
+                # reported by the reconcile job and the daily monitor.
+                print(
+                    "XS DEGRADED: a leg was not confirmed on 3Commas - it "
+                    "stays pending and will be retried. The job stays GREEN "
+                    "on purpose; the degradation is reported separately."
+                )
 
         if skip_if_evaluated and not force_reb:
             prev_ts_check = state.get("last_ts_ms")
@@ -4756,6 +5408,10 @@ def xs_run_once(
                 lg for lg in sl_legs
                 if lg[0] not in (state.get("pending") or {})
             ]
+            # a BLOCKED symbol gets no NEW order (D3). An EXIT leg
+            # is never blocked: closing a real position always stays
+            # possible.
+            sl_legs = xs_filter_blocked_legs(sl_legs, state)
             sl_names = [s for s, _, _ in sl_legs]
             if not sl_names:
                 print(
@@ -4829,6 +5485,21 @@ def xs_run_once(
                 pend_map.pop(sym, None)
         legs = [lg for lg in legs if lg[0] not in pend_map]
         state["pending"] = pend_map
+        # D3: a BLOCKED leg is NOT re-sent by the rebalance. That re-send
+        # is what restarted the degradation episode every day and produced
+        # a fresh 3Commas error notification every time.
+        blocked = xs_blocked_symbols(state)
+        if blocked:
+            kept = []
+            for lg in legs:
+                if lg[0] in blocked and lg[1] in ("ENTER_LONG", "ENTER_SHORT"):
+                    print(
+                        f"  XS BLOCKED SKIP {lg[0]} {lg[1]} - the leg is "
+                        "blocked (3Commas would not open it)"
+                    )
+                    continue
+                kept.append(lg)
+            legs = kept
         slot_ms = xs_rebal_slot_ms(latest_ts)
         print(
             f"[{ts_str}] XS rebalance regime={regime} changes={len(diff)} "
@@ -4874,6 +5545,11 @@ def xs_run_once(
                 # drift repair needs it to tell a settling position from a
                 # position that really is gone)
                 "confirmed_at": dict(state.get("confirmed_at") or {}),
+                # the degradation episodes (a leg 3Commas would not open):
+                # the latched alarm and the blocking policy live here
+                "degraded": dict(state.get("degraded") or {}),
+                # the last webhook-code check (fingerprints only)
+                "code_check": dict(state.get("code_check") or {}),
                 "dry_run": dry_run,
             }
             if paper_mode:
@@ -4884,8 +5560,17 @@ def xs_run_once(
             xs_save_state(new_state, spath)
 
         if not all_ok:
-            print("XS_ERROR: one or more 3Commas webhook legs failed; state updated with partial fills")
-            return 1
+            # D1: a leg that 3Commas will not open must NOT fail the job.
+            # The leg is recorded as DEGRADED (state["degraded"]), the
+            # reconcile job prints a WARN line about it and the daily
+            # monitor reports it. The job exit code stays the "the BOT is
+            # stuck" alarm - flapping it every 30 minutes is exactly how a
+            # real outage gets buried.
+            print(
+                "XS DEGRADED: one or more 3Commas webhook legs failed; the "
+                "state was updated with the partial fills and the job stays "
+                "GREEN (the degradation is reported separately)."
+            )
         return 0
     finally:
         lock_ctx.__exit__(None, None, None)
@@ -5039,7 +5724,52 @@ def xs_selftest():
     assert pending3 == {}, pending3
     assert any("RETRY CAP" in x for x in info3), info3
 
-    print("XS_SELFTEST OK 14/14")
+    # ---- degraded episodes + the latched alarm (added 2026-12-20) ---
+    _st = {}
+    xs_degrade_mark(_st, "CRVUSDT", "3Commas did not open the leg", _now)
+    assert _st["degraded"]["CRVUSDT"]["attempts"] == 1, _st
+    assert _st["degraded"]["CRVUSDT"]["reported"] is False, _st
+    # too young -> no alarm
+    assert xs_degrade_alarm(_st, _now + 10 * 60_000) == []
+    # old enough -> fires ONCE
+    _fired = xs_degrade_alarm(_st, _now + 61 * 60_000)
+    assert len(_fired) == 1 and _fired[0][0] == "CRVUSDT", _fired
+    # latched: every later tick stays quiet
+    assert xs_degrade_alarm(_st, _now + 62 * 60_000) == []
+    assert xs_degrade_alarm(_st, _now + 10 * 3_600_000) == []
+    # the leg opens -> the episode ends -> the alarm re-arms
+    assert xs_degrade_clear(_st, "CRVUSDT") is True
+    assert "CRVUSDT" not in _st["degraded"], _st
+
+    # ---- the retry cap BLOCKS the leg (added 2026-12-20) ------------
+    _deg = {}
+    legs4, believed4, pending4, info4 = xs_pending_retry_legs(
+        {"CRVUSDT": -1.0}, {"CRVUSDT": -1.0},
+        {"CRVUSDT": {"action": "ENTER_SHORT", "weight": -1.0, "attempts": 3,
+                     "first_ts_ms": 1, "last_ts_ms": 1}},
+        [], _now, degraded=_deg,
+    )
+    assert legs4 == [], legs4
+    assert believed4["CRVUSDT"] == 0.0, believed4
+    assert _deg["CRVUSDT"]["blocked"] is True, _deg
+    assert _deg["CRVUSDT"]["block_reason"] == "attempt_cap", _deg
+    assert xs_blocked_symbols({"degraded": _deg}) == {"CRVUSDT"}
+
+    # ---- the code check: fingerprints only (added 2026-12-20) -------
+    assert xs_code_fingerprint("A" * 24) == xs_code_fingerprint("A" * 24)
+    assert xs_code_fingerprint("A" * 24) != xs_code_fingerprint("B" * 24)
+    assert len(xs_code_fingerprint("A" * 24)) == XS_CODE_FP_LEN
+    _rep = xs_compare_codes(
+        {"XS_CRV_ENTER_SHORT": "A" * 24, "XS_BTC_ENTER_LONG": "A" * 24},
+        {"CRVUSDT": {"ENTER_SHORT": "B" * 24}},
+    )
+    assert len(_rep["mismatched"]) == 1, _rep
+    assert _rep["mismatched"][0]["secret"] == "XS_CRV_ENTER_SHORT", _rep
+    assert _rep["blocked"] == ["CRVUSDT"], _rep
+    assert len(_rep["duplicates"]) == 1, _rep
+    assert "A" * 24 not in str(_rep), _rep
+
+    print("XS_SELFTEST OK 17/17")
     return 0
 
 

@@ -615,6 +615,33 @@ def main():
                     f"not-being-evaluated={len(xs_starved)}"
                     + (" (hourly action window: XS mismatches are WARN only)"
                        if in_settle and xs_mismatches else ""))
+                # D5: a DEGRADED leg (3Commas would not open it) is a
+                # WARN, NEVER a failure. The belief agrees with reality
+                # (the leg is flat), so the reconcile stays green - this
+                # is the slow report channel: it runs every 30 minutes and
+                # never flaps. The immediate signal is 3Commas' own
+                # "Signal Bot Issues" notification; the daily summary is
+                # the owner's xs-monitor.ps1.
+                degraded = state_xs.get("degraded") or {}
+                if isinstance(degraded, dict):
+                    for sym in sorted(degraded.keys()):
+                        ep = degraded.get(sym) or {}
+                        if not isinstance(ep, dict):
+                            continue
+                        since = ep.get("since_ms")
+                        age_min = 0.0
+                        if isinstance(since, (int, float)) and since > 0:
+                            age_min = (now_ms - int(since)) / 60000.0
+                        state_txt = (
+                            "BLOCKED" if ep.get("blocked") else "DEGRADED"
+                        )
+                        log(
+                            "WARN",
+                            f"  XS:{sym}: {state_txt} - 3Commas would not "
+                            f"open the leg ({ep.get('reason') or 'no deal'}, "
+                            f"{age_min:.0f} min, "
+                            f"attempts={ep.get('attempts', 0)})"
+                        )
                 if xs_mismatches and in_settle:
                     for key, why in xs_mismatches:
                         log("WARN", f"  {key}: {why} - deferred: hourly XS "

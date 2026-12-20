@@ -157,10 +157,14 @@ def call(method, path):
         return False, f"ERROR: {type(e).__name__}: {e}"
 
 
-def call_json(method, path):
+def call_json(method, path, safe=False):
     """Same v2 auth as call(), but returns the PARSED body.
 
     Returns (True, data) on success, (False, error_text) otherwise.
+
+    safe=True suppresses the raw exception text: urllib embeds the full
+    URL in its error messages, and the signal-bot paths carry the bot's
+    own CODE - a credential. Only the exception TYPE is kept then.
     """
     api_key = os.environ.get("THREECOMMAS_API_KEY", "")
     secret = os.environ.get("THREECOMMAS_API_SECRET", "")
@@ -191,8 +195,10 @@ def call_json(method, path):
             pass
         return False, f"HTTP {e.code}"
     except urllib.error.URLError as e:
-        return False, f"URLError: {e.reason}"
+        return False, ("URLError" if safe else f"URLError: {e.reason}")
     except Exception as e:
+        if safe:
+            return False, f"ERROR: {type(e).__name__}"
         return False, f"ERROR: {type(e).__name__}: {e}"
 
 
@@ -261,6 +267,118 @@ def dump_xs_signal_bot():
     return True
 
 
+def _code_fingerprint(code):
+    """sha256 fingerprint of a code - the code itself is never printed."""
+    return hashlib.sha256(str(code).encode("utf-8")).hexdigest()[:12]
+
+
+def _xs_bot_code():
+    """The XS Signal Bot's own code. NEVER printed, never logged.
+
+    It is a credential: anybody holding it can place a trade on the
+    3Commas account. It is only ever used as a URL path segment.
+    """
+    ok, data = call_json("GET", "/open_api/signal_bots")
+    if not ok:
+        return None
+    for it in _items_of(data):
+        if not isinstance(it, dict):
+            continue
+        if "xs-" in _bot_name_of(it).lower():
+            code = it.get("code")
+            if isinstance(code, str) and code.strip():
+                return code.strip()
+    return None
+
+
+def dump_xs_signal_bot_alerts():
+    """Print the XS Signal Bot's per-pair order codes - FINGERPRINTS ONLY.
+
+    This is the decisive evidence for the 2026-12-19 CRVUSDT incident: the
+    per-pair order code the bot actually holds vs the one in the GitHub
+    secret. The codes themselves are never printed - only their length
+    and a 12-char sha256 fingerprint.
+    """
+    print("\n" + "=" * 70)
+    print("XS Signal Bot per-pair order codes (fingerprints only)")
+    print("=" * 70)
+    code = _xs_bot_code()
+    if not code:
+        print("[FAIL] the XS signal bot code could not be read")
+        return False
+    ok, alerts = call_json(
+        "GET", f"/open_api/signal_bots/{code}/alerts", safe=True
+    )
+    if not ok:
+        print(f"[FAIL] GET the signal bot alert templates -> {alerts}")
+        return False
+    cand = alerts.get("alerts") if isinstance(alerts, dict) else None
+    if not isinstance(cand, dict):
+        cand = alerts if isinstance(alerts, dict) else {}
+    pairs = {}
+    for pair, val in cand.items():
+        if not isinstance(val, dict):
+            continue
+        codes = val.get("codes") if isinstance(val.get("codes"), dict) else val
+        if not isinstance(codes, dict):
+            continue
+        clean = {
+            str(k): v for k, v in codes.items()
+            if isinstance(v, str) and v.strip()
+        }
+        if clean:
+            pairs[str(pair)] = clean
+    if not pairs:
+        print("[FAIL] the alert payload has no pair/code structure - the "
+              "masked raw shape follows")
+        for p, v in _walk(alerts)[:60]:
+            print(f"    {p} = {v}")
+        return False
+    for pair in sorted(pairs):
+        print(f"\n-- pair: {pair}")
+        for action in sorted(pairs[pair]):
+            val = pairs[pair][action]
+            print(
+                f"    {action}: len={len(val)} "
+                f"fp={_code_fingerprint(val)}"
+            )
+    return True
+
+
+def dump_xs_signal_logs():
+    """Print the XS Signal Bot's action log (the 3Commas 'Actions' column).
+
+    The 3Commas notification "Signal Bot Issues" points at exactly this
+    log: it holds the real reason a rejected order failed. Every message
+    is masked before it is printed.
+    """
+    print("\n" + "=" * 70)
+    print("XS Signal Bot action log (last entries, masked)")
+    print("=" * 70)
+    code = _xs_bot_code()
+    if not code:
+        print("[FAIL] the XS signal bot code could not be read")
+        return False
+    ok, logs = call_json("GET", f"/open_api/signal_bots/{code}/logs", safe=True)
+    if not ok:
+        print(f"[FAIL] GET the signal bot logs -> {logs}")
+        return False
+    items = _items_of(logs)
+    if not items:
+        print("(no log entries returned)")
+        return True
+    for entry in items[-15:]:
+        if not isinstance(entry, dict):
+            continue
+        created = entry.get("createdAt") or entry.get("updatedAt") or ""
+        status = entry.get("status") or ""
+        msg = _mask_text(
+            str(entry.get("message") or entry.get("comment") or "")
+        )
+        print(f"    {created} [{status}] {msg}")
+    return True
+
+
 def main():
     print("=" * 70)
     print("3Commas v2 REST API endpoint discovery")
@@ -302,6 +420,8 @@ def main():
     print("If all 404, click 'Strategy' in docs sidebar and tell me the endpoint path.")
 
     dump_xs_signal_bot()
+    dump_xs_signal_bot_alerts()
+    dump_xs_signal_logs()
 
 
 if __name__ == "__main__":
