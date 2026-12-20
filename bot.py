@@ -3686,11 +3686,18 @@ def _xs_v2_get(path, label):
         return None
 
 
-def xs_signal_bot_code():
-    """The XS Signal Bot's own code. NEVER printed, never logged."""
-    if not THREECOMMAS_API_KEY or not THREECOMMAS_API_SECRET:
-        return None
-    data = _xs_v2_get("/open_api/signal_bots", "the signal bot list")
+def xs_signal_bot_item(fetch=None):
+    """The XS Signal Bot's item from /open_api/signal_bots.
+
+    The item carries the bot's own CODE (a credential - never printed)
+    and its PAUSE flag. Returns None when the list cannot be read.
+    """
+    if fetch is None:
+        if not THREECOMMAS_API_KEY or not THREECOMMAS_API_SECRET:
+            return None
+        data = _xs_v2_get("/open_api/signal_bots", "the signal bot list")
+    else:
+        data = fetch()
     items = []
     if isinstance(data, list):
         items = data
@@ -3704,10 +3711,36 @@ def xs_signal_bot_code():
             continue
         name = str(it.get("name") or it.get("title") or it.get("botName") or "")
         if XS_BOT_NAME_SUBSTR in name.lower():
-            code = str(it.get("code") or "").strip()
-            if code:
-                return code
+            return it
     return None
+
+
+def xs_signal_bot_code():
+    """The XS Signal Bot's own code. NEVER printed, never logged."""
+    item = xs_signal_bot_item()
+    if not isinstance(item, dict):
+        return None
+    code = str(item.get("code") or "").strip()
+    return code or None
+
+
+def xs_signal_bot_paused(fetch=None):
+    """True / False / None (unknown) - is the XS signal bot PAUSED?
+
+    A PAUSED signal bot declines EVERY incoming alert. 3Commas' own
+    action log says so verbatim: "comment=Bot on pause". The live
+    evidence (2026-12-20): the XS-Top10 bot had pause=True and every
+    CRV alert was declined - the order never became a deal, the bot
+    reported "Signal Bot Issues" and our side saw a leg that would not
+    open.
+
+    None means UNKNOWN (no credentials, the API could not be read) -
+    the caller then behaves exactly as before.
+    """
+    item = xs_signal_bot_item(fetch=fetch)
+    if not isinstance(item, dict):
+        return None
+    return bool(item.get("pause"))
 
 
 def xs_action_key(raw):
@@ -3898,11 +3931,13 @@ def xs_code_check(state, env=None, alerts_fetcher=None, now_ms=None,
         n: str(src.get(n, "") or "").strip() for n in XS_ALL_SECRET_NAMES
     }
 
+    bot_item = None
     if alerts_fetcher is not None:
         bot_codes = alerts_fetcher() or {}
     else:
         bot_codes = {}
-        bot_code = xs_signal_bot_code()
+        bot_item = xs_signal_bot_item()
+        bot_code = str((bot_item or {}).get("code") or "").strip()
         if bot_code:
             payload = _xs_v2_get(
                 f"/open_api/signal_bots/{bot_code}/alerts",
@@ -3910,10 +3945,34 @@ def xs_code_check(state, env=None, alerts_fetcher=None, now_ms=None,
             )
             bot_codes = xs_parse_alert_codes(payload)
 
+    # ---- the PAUSE flag (the real cause of the 2026-12-20 incident) -
+    # A paused signal bot declines every alert ("Bot on pause"), so NO
+    # order can be opened through it. The state records it and the
+    # degradation episode makes the latched alarm tell the owner once.
+    if bot_item is not None:
+        if bool(bot_item.get("pause")):
+            xs_degrade_mark(
+                state, "BOT",
+                "the 3Commas XS signal bot is PAUSED - every alert is "
+                "declined, so no order can be opened",
+                int(now_ms),
+            )
+            print(
+                "  XS code check: the 3Commas XS signal bot is PAUSED - "
+                "every alert it receives is declined ('Bot on pause')"
+            )
+        elif xs_degrade_clear(state, "BOT"):
+            print(
+                "  XS code check: the 3Commas XS signal bot is running again"
+            )
+
     if not bot_codes:
         state["code_check"] = {
             "last_ms": int(now_ms),
             "checked": False,
+            "bot_paused": (
+                bool(bot_item.get("pause")) if bot_item is not None else None
+            ),
             "reason": "the 3Commas alert templates could not be read",
         }
         return True, None
@@ -3922,6 +3981,9 @@ def xs_code_check(state, env=None, alerts_fetcher=None, now_ms=None,
     state["code_check"] = {
         "last_ms": int(now_ms),
         "checked": True,
+        "bot_paused": (
+            bool(bot_item.get("pause")) if bot_item is not None else None
+        ),
         "pairs": report["pairs"],
         "codes": report["codes"],
         "matched": report["matched"],
@@ -4638,6 +4700,35 @@ def xs_execute_legs(legs, slot_ms, state, amount_usdt, dry_run=True, env=None, s
         now_ms = int(time.time() * 1000)
     failed_exit = set()
 
+    # ---- the 3Commas signal bot is PAUSED ----------------------------
+    # A paused bot declines every alert ("Bot on pause"), so an order
+    # sent into it can never become a deal - it would only produce
+    # another 3Commas error notification and another phantom leg. The
+    # legs are HELD (not sent) and the pause is recorded as a
+    # degradation, so the latched alarm tells the owner ONCE.
+    if legs and not dry_run:
+        paused = xs_signal_bot_paused()
+        if paused is True:
+            xs_degrade_mark(
+                state, "BOT",
+                "the 3Commas XS signal bot is PAUSED - every alert is "
+                "declined, so no order can be opened",
+                now_ms,
+            )
+            print(
+                "  XS HELD: the 3Commas XS signal bot is PAUSED - every alert "
+                "would be declined, so no order was sent"
+            )
+            state["pending"] = pending
+            return True, actual_targets, sent_log
+        if paused is False:
+            # the bot is running: an old pause episode ends here
+            if xs_degrade_clear(state, "BOT"):
+                print(
+                    "  XS RECOVERED: the 3Commas XS signal bot is running "
+                    "again"
+                )
+
     for sym, leg_act, post_w in legs:
         if sym in failed_exit:
             print(
@@ -4684,6 +4775,8 @@ def xs_execute_legs(legs, slot_ms, state, amount_usdt, dry_run=True, env=None, s
             if len(sent_log) > XS_MAX_SENT_LOG:
                 sent_log = sent_log[-XS_MAX_SENT_LOG:]
             pending.pop(sym, None)
+            # a deal exists -> the bot is obviously not paused any more
+            xs_degrade_clear(state, "BOT")
             # the leg opened -> the degradation episode ends and the alarm
             # re-arms for a future episode
             if xs_degrade_clear(state, sym):
