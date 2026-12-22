@@ -1,6 +1,6 @@
 {
-  "last_ts_ms": 1797897600000,
-  "last_rebal_ms": 1797814800000,
+  "last_ts_ms": 1797901200000,
+  "last_rebal_ms": 1797901200000,
   "regime": "BEAR_SHORT_BOT3",
   "targets": {
     "BTCUSDT": -1.0,
@@ -11,12 +11,13 @@
     "DOGEUSDT": 0.0,
     "LINKUSDT": 0.0,
     "AVAXUSDT": 0.0,
-    "CRVUSDT": 0.0,
+    "CRVUSDT": -1.0,
     "SUSHIUSDT": 0.0
   },
   "entry_prices": {
     "BTCUSDT": 46987.91,
-    "XRPUSDT": 0.7898
+    "XRPUSDT": 0.7898,
+    "CRVUSDT": 0.1288
   },
   "sent_signals": [
     "1797642000000:BTCUSDT:ENTER_SHORT",
@@ -26,7 +27,8 @@
     "1797721075877:CRVUSDT:ENTER_SHORT:repair",
     "1797721376495:CRVUSDT:ENTER_SHORT:repair",
     "1797721640160:CRVUSDT:ENTER_SHORT:repair",
-    "1797814800000:CRVUSDT:ENTER_SHORT"
+    "1797814800000:CRVUSDT:ENTER_SHORT",
+    "1797901200000:CRVUSDT:ENTER_SHORT"
   ],
   "intent": {
     "BTCUSDT": -1.0,
@@ -41,7 +43,9 @@
     "SUSHIUSDT": 0.0
   },
   "pending": {},
-  "confirmed_at": {},
+  "confirmed_at": {
+    "CRVUSDT": 1797904969249
+  },
   "degraded": {},
   "code_check": {
     "last_ms": 1797903790885,
