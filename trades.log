@@ -24672,3 +24672,33 @@
 2026-12-24 20:28:07 IST  I/XRPUSDT: holding LONG. sig +0  trades 5  waiting +0
 2026-12-24 20:28:07 IST  done
 2026-12-24 20:28:07 IST    STALENESS: OK - worst last_ms is 0.0h behind (threshold 1h, 18 strategies checked)
+2026-12-24 20:32:39 IST  ============================================================
+2026-12-24 20:32:40 IST  A/SOLUSDT: flat. brick 60.5129  channel 54.3959 .. 124.2368
+2026-12-24 20:32:40 IST  A/XRPUSDT: flat. brick 0.8080  channel 0.7264 .. 1.6590  trades 4
+2026-12-24 20:32:41 IST  B/SOLUSDT: flat. fast +1  slow -1  brick 59.1065  trades 5
+2026-12-24 20:32:41 IST  B/XRPUSDT: flat. fast +1  slow -1  brick 0.8043  trades 5
+2026-12-24 20:32:42 IST  C/SOLUSDT: flat. fast +1  slow -1  brick 59.1065  trades 5
+2026-12-24 20:32:42 IST  C/XRPUSDT: flat. fast +1  slow -1  brick 0.8043  trades 3
+2026-12-24 20:32:43 IST  D/SOLUSDT: holding SHORT. dir +1  brick 60.9369  trades 22  streak 4/8
+2026-12-24 20:32:43 IST  D/XRPUSDT: holding SHORT. dir +1  brick 0.8108  trades 26  streak 6/8
+2026-12-24 20:32:44 IST  E/SOLUSDT: holding LONG. renko +1  ha +1  trades 5
+2026-12-24 20:32:44 IST  E/XRPUSDT: LONG entry at 0.8115 (was +0)
+2026-12-24 20:32:45 IST    SENT E/XRPUSDT ENTER-LONG  amount=1000 USDT  (http 200)
+2026-12-24 20:32:46 IST    journal: funding unavailable for XRPUSDT (HTTPError)
+2026-12-24 20:32:48 IST  E/XRPUSDT: holding LONG. renko +1  ha +1  trades 8
+2026-12-24 20:32:49 IST  F/SOLUSDT: holding LONG. renko +1  ha +0  trades 8
+2026-12-24 20:32:50 IST  F/XRPUSDT: holding LONG. renko +1  ha +0  trades 8
+2026-12-24 20:32:50 IST  G/SOLUSDT: holding LONG. renko +1  ha +1  trades 4
+2026-12-24 20:32:51 IST  G/XRPUSDT: LONG entry at 0.8115 (was +0)
+2026-12-24 20:32:51 IST    SENT G/XRPUSDT ENTER-LONG  amount=1000 USDT  (http 200)
+2026-12-24 20:32:54 IST  G/XRPUSDT: holding LONG. renko +1  ha +1  trades 6
+2026-12-24 20:32:54 IST  H/SOLUSDT: flat(pre-first-entry). dir -1  brick 60.5325  trades 0  streak 3/8
+2026-12-24 20:32:55 IST  H/XRPUSDT: holding LONG. dir +1  brick 0.8073  trades 1  streak 9/8
+2026-12-24 20:32:55 IST  I/SOLUSDT: flat. sig +1  trades 5  waiting +1
+2026-12-24 20:32:56 IST  I/XRPUSDT: ATR target 0.7991 hit (bar high 0.8174 / low 0.7913) - full exit from +1
+2026-12-24 20:32:56 IST    SENT I/XRPUSDT EXIT-ALL  amount=1000 USDT  (http 200)
+2026-12-24 20:32:58 IST  I/XRPUSDT: LONG entry at 0.8115 (ATR% 0.839, target 1.0x)
+2026-12-24 20:32:58 IST    SENT I/XRPUSDT ENTER-LONG  amount=1000 USDT  (http 200)
+2026-12-24 20:33:01 IST  I/XRPUSDT: holding LONG. sig +1  trades 6  waiting +0
+2026-12-24 20:33:01 IST  done
+2026-12-24 20:33:01 IST    STALENESS: OK - worst last_ms is 0.0h behind (threshold 1h, 18 strategies checked)
