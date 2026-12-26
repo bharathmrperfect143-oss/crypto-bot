@@ -68,17 +68,17 @@
     },
     "BOT": {
       "since_ms": 1798252421532,
-      "attempts": 30,
+      "attempts": 32,
       "reported": true,
       "blocked": false,
       "blocked_at_ms": 0,
-      "last_attempt_ms": 1798260463143,
+      "last_attempt_ms": 1798260738556,
       "reason": "the 3Commas XS signal bot is PAUSED - every alert is declined, so no order can be opened",
       "reported_at_ms": 1798256262010
     }
   },
   "code_check": {
-    "last_ms": 1798256897603,
+    "last_ms": 1798260738556,
     "checked": true,
     "bot_paused": true,
     "pairs": 10,
