@@ -1,6 +1,6 @@
 {
-  "last_ts_ms": 1798246800000,
-  "last_rebal_ms": 1798160400000,
+  "last_ts_ms": 1798250400000,
+  "last_rebal_ms": 1798246800000,
   "regime": "BEAR_SHORT_BOT3",
   "targets": {
     "BTCUSDT": -1.0,
@@ -67,11 +67,11 @@
     },
     "BOT": {
       "since_ms": 1798252421532,
-      "attempts": 7,
+      "attempts": 8,
       "reported": false,
       "blocked": false,
       "blocked_at_ms": 0,
-      "last_attempt_ms": 1798253873255,
+      "last_attempt_ms": 1798254198262,
       "reason": "the 3Commas XS signal bot is PAUSED - every alert is declined, so no order can be opened"
     }
   },
