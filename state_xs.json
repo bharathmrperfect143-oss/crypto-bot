@@ -11,12 +11,13 @@
     "DOGEUSDT": 0.0,
     "LINKUSDT": 0.0,
     "AVAXUSDT": 0.0,
-    "CRVUSDT": 0.0,
+    "CRVUSDT": -1.0,
     "SUSHIUSDT": 0.0
   },
   "entry_prices": {
     "BTCUSDT": 46987.91,
-    "XRPUSDT": 0.7898
+    "XRPUSDT": 0.7898,
+    "CRVUSDT": 0.1378
   },
   "sent_signals": [
     "1797642000000:BTCUSDT:ENTER_SHORT",
@@ -30,7 +31,8 @@
     "1797901200000:CRVUSDT:ENTER_SHORT",
     "1797987600000:CRVUSDT:ENTER_SHORT",
     "1798074000000:CRVUSDT:ENTER_SHORT",
-    "1798160400000:CRVUSDT:ENTER_SHORT"
+    "1798160400000:CRVUSDT:ENTER_SHORT",
+    "1798324390907:CRVUSDT:ENTER_SHORT:repair"
   ],
   "intent": {
     "BTCUSDT": -1.0,
@@ -44,39 +46,11 @@
     "CRVUSDT": -1.0,
     "SUSHIUSDT": 0.0
   },
-  "pending": {
-    "CRVUSDT": {
-      "action": "ENTER_SHORT",
-      "weight": -1.0,
-      "attempts": 1,
-      "first_ts_ms": 1798250601454,
-      "last_ts_ms": 1798250601454
-    }
+  "pending": {},
+  "confirmed_at": {
+    "CRVUSDT": 1798324390907
   },
-  "confirmed_at": {},
-  "degraded": {
-    "CRVUSDT": {
-      "since_ms": 1798250601454,
-      "attempts": 1,
-      "reported": true,
-      "blocked": false,
-      "blocked_at_ms": 0,
-      "last_attempt_ms": 1798250601454,
-      "reason": "3Commas did not open the leg after 3 checks",
-      "code_fp": "a0f98b5fd48f",
-      "reported_at_ms": 1798254463319
-    },
-    "BOT": {
-      "since_ms": 1798252421532,
-      "attempts": 262,
-      "reported": true,
-      "blocked": false,
-      "blocked_at_ms": 0,
-      "last_attempt_ms": 1798324062355,
-      "reason": "the 3Commas XS signal bot is PAUSED - every alert is declined, so no order can be opened",
-      "reported_at_ms": 1798256262010
-    }
-  },
+  "degraded": {},
   "code_check": {
     "last_ms": 1798324062355,
     "checked": true,
