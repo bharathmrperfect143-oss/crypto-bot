@@ -58,20 +58,21 @@
     "CRVUSDT": {
       "since_ms": 1798250601454,
       "attempts": 1,
-      "reported": false,
+      "reported": true,
       "blocked": false,
       "blocked_at_ms": 0,
       "last_attempt_ms": 1798250601454,
       "reason": "3Commas did not open the leg after 3 checks",
-      "code_fp": "a0f98b5fd48f"
+      "code_fp": "a0f98b5fd48f",
+      "reported_at_ms": 1798254463319
     },
     "BOT": {
       "since_ms": 1798252421532,
-      "attempts": 8,
+      "attempts": 9,
       "reported": false,
       "blocked": false,
       "blocked_at_ms": 0,
-      "last_attempt_ms": 1798254198262,
+      "last_attempt_ms": 1798254463319,
       "reason": "the 3Commas XS signal bot is PAUSED - every alert is declined, so no order can be opened"
     }
   },
