@@ -1,5 +1,5 @@
 {
-  "last_ts_ms": 1798257600000,
+  "last_ts_ms": 1798261200000,
   "last_rebal_ms": 1798246800000,
   "regime": "BEAR_SHORT_BOT3",
   "targets": {
@@ -68,11 +68,11 @@
     },
     "BOT": {
       "since_ms": 1798252421532,
-      "attempts": 46,
+      "attempts": 47,
       "reported": true,
       "blocked": false,
       "blocked_at_ms": 0,
-      "last_attempt_ms": 1798264686227,
+      "last_attempt_ms": 1798264973527,
       "reason": "the 3Commas XS signal bot is PAUSED - every alert is declined, so no order can be opened",
       "reported_at_ms": 1798256262010
     }
