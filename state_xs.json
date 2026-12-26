@@ -64,6 +64,15 @@
       "last_attempt_ms": 1798250601454,
       "reason": "3Commas did not open the leg after 3 checks",
       "code_fp": "a0f98b5fd48f"
+    },
+    "BOT": {
+      "since_ms": 1798252421532,
+      "attempts": 1,
+      "reported": false,
+      "blocked": false,
+      "blocked_at_ms": 0,
+      "last_attempt_ms": 1798252421532,
+      "reason": "the 3Commas XS signal bot is PAUSED - every alert is declined, so no order can be opened"
     }
   },
   "code_check": {
