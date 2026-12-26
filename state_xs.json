@@ -1,5 +1,5 @@
 {
-  "last_ts_ms": 1798243200000,
+  "last_ts_ms": 1798246800000,
   "last_rebal_ms": 1798160400000,
   "regime": "BEAR_SHORT_BOT3",
   "targets": {
@@ -44,9 +44,28 @@
     "CRVUSDT": -1.0,
     "SUSHIUSDT": 0.0
   },
-  "pending": {},
+  "pending": {
+    "CRVUSDT": {
+      "action": "ENTER_SHORT",
+      "weight": -1.0,
+      "attempts": 1,
+      "first_ts_ms": 1798250601454,
+      "last_ts_ms": 1798250601454
+    }
+  },
   "confirmed_at": {},
-  "degraded": {},
+  "degraded": {
+    "CRVUSDT": {
+      "since_ms": 1798250601454,
+      "attempts": 1,
+      "reported": false,
+      "blocked": false,
+      "blocked_at_ms": 0,
+      "last_attempt_ms": 1798250601454,
+      "reason": "3Commas did not open the leg after 3 checks",
+      "code_fp": "a0f98b5fd48f"
+    }
+  },
   "code_check": {
     "last_ms": 1798249397824,
     "checked": true,
