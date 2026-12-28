@@ -27381,3 +27381,27 @@
 2026-12-28 08:28:36 IST  I/XRPUSDT: holding LONG. sig +0  trades 9  waiting +0
 2026-12-28 08:28:36 IST  done
 2026-12-28 08:28:36 IST    STALENESS: OK - worst last_ms is 0.0h behind (threshold 1h, 18 strategies checked)
+2026-12-28 08:33:14 IST  ============================================================
+2026-12-28 08:33:14 IST  A/SOLUSDT: flat. brick 62.1468  channel 54.3959 .. 124.2368
+2026-12-28 08:33:15 IST  A/XRPUSDT: flat. brick 0.7868  channel 0.7264 .. 1.6590
+2026-12-28 08:33:15 IST  B/SOLUSDT: flat. fast +1  slow -1  brick 61.4944  trades 5
+2026-12-28 08:33:15 IST  B/XRPUSDT: flat. fast +1  slow -1  brick 0.7885  trades 5
+2026-12-28 08:33:16 IST  C/SOLUSDT: flat. fast +1  slow -1  brick 61.4944  trades 5
+2026-12-28 08:33:16 IST  C/XRPUSDT: flat. fast +1  slow -1  brick 0.7885  trades 3
+2026-12-28 08:33:17 IST  D/SOLUSDT: holding LONG. dir -1  brick 59.1386  trades 23  streak 3/8
+2026-12-28 08:33:17 IST  D/XRPUSDT: holding LONG. dir -1  brick 0.7822  trades 27  streak 1/8
+2026-12-28 08:33:17 IST  E/SOLUSDT: SHORT entry at 59.1100 (was +0)
+2026-12-28 08:33:18 IST    SENT E/SOLUSDT ENTER-SHORT  amount=1000 USDT  (http 200)
+2026-12-28 08:33:19 IST    journal: funding unavailable for SOLUSDT (HTTPError)
+2026-12-28 08:33:22 IST  E/SOLUSDT: holding SHORT. renko -1  ha -1  trades 6
+2026-12-28 08:33:22 IST  E/XRPUSDT: flat. renko +1  ha -1  trades 8
+2026-12-28 08:33:22 IST  F/SOLUSDT: holding SHORT. renko -1  ha +0  trades 11
+2026-12-28 08:33:23 IST  F/XRPUSDT: holding LONG. renko -1  ha +0  trades 8
+2026-12-28 08:33:23 IST  G/SOLUSDT: flat. renko +1  ha -1  trades 4
+2026-12-28 08:33:24 IST  G/XRPUSDT: flat. renko +1  ha -1  trades 6
+2026-12-28 08:33:24 IST  H/SOLUSDT: flat(pre-first-entry). dir -1  brick 59.4622  trades 0  streak 5/8
+2026-12-28 08:33:24 IST  H/XRPUSDT: holding LONG. dir -1  brick 0.7930  trades 1  streak 2/8
+2026-12-28 08:33:25 IST  I/SOLUSDT: flat. sig +1  trades 5  waiting +1
+2026-12-28 08:33:25 IST  I/XRPUSDT: holding LONG. sig +1  trades 9  waiting +0
+2026-12-28 08:33:25 IST  done
+2026-12-28 08:33:25 IST    STALENESS: OK - worst last_ms is 0.0h behind (threshold 1h, 18 strategies checked)
