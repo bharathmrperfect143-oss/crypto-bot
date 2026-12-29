@@ -4882,7 +4882,7 @@ def xs_execute_legs(legs, slot_ms, state, amount_usdt, dry_run=True, env=None, s
 
 
 def xs_drift_repair(believed, desired, pending, xs_deals, now_ms,
-                     confirmed_at=None):
+                     confirmed_at=None, state=None):
     """Compare the bot's believed XS positions with the live 3Commas deals.
 
     Returns (legs, believed, pending, info).
@@ -4961,6 +4961,29 @@ def xs_drift_repair(believed, desired, pending, xs_deals, now_ms,
                 believed[sym] = 0.0
                 if confirmed_at is not None:
                     confirmed_at.pop(sym, None)
+                if state is not None:
+                    # 2026-12-30: the position WAS confirmed on 3Commas and
+                    # then disappeared without any exit from us - so
+                    # 3Commas closed it on its own. That is not a signal
+                    # failure, it is a leg that cannot be HELD: the CRVUSDT
+                    # case opened a fresh short every day at 02:0xZ for 10
+                    # days and 3Commas closed every one of them within
+                    # hours (the deal ids decode to exactly those entry
+                    # times, and the action log shows every alert
+                    # "[completed] (action=entry)"). Re-entering it daily is
+                    # churn - fees, a 3Commas error notification every day
+                    # and a false impression that the strategy is trading.
+                    # So the leg is BLOCKED and the owner gets ONE clear
+                    # alarm. It is re-tested only when its webhook code
+                    # changes (see xs_blocked_retest_legs).
+                    xs_degrade_mark(
+                        state, sym,
+                        f"3Commas closed the position on its own "
+                        f"({age_min:.0f} min after it was confirmed) - the "
+                        "leg cannot be held, so it is not re-entered",
+                        now_ms, blocked=True,
+                        block_reason="closed_by_3commas",
+                    )
                 info.append(
                     f"{sym}: the confirmed position is gone from 3Commas "
                     f"({age_min:.0f} min after the confirmation) - accepting "
@@ -5152,7 +5175,15 @@ def xs_blocked_retest_legs(state, desired, now_ms, env=None):
         fp_old = str(ep.get("code_fp") or "")
         changed = bool(fp_now) and bool(fp_old) and fp_now != fp_old
         blocked_at = int(ep.get("blocked_at_ms") or 0)
-        cooled = (int(now_ms) - blocked_at) >= XS_BLOCK_COOLDOWN_H * 3_600_000
+        # 2026-12-30: a leg that 3Commas closed on its own is NOT
+        # re-tested on the timer - a daily probe would reproduce exactly
+        # the churn the block exists to stop. Only a changed webhook code
+        # re-tests it (or a manual unblock by the owner).
+        manual_only = str(ep.get("block_reason") or "") == "closed_by_3commas"
+        cooled = (
+            not manual_only
+            and (int(now_ms) - blocked_at) >= XS_BLOCK_COOLDOWN_H * 3_600_000
+        )
         if sym in mismatched:
             notes.append(
                 f"{sym}: the code check still reports a mismatch - no test "
@@ -5211,7 +5242,7 @@ def xs_drift_cycle(state, now_ms, amount_usdt, sender=None, verify=None,
     degraded_before = json.dumps(degraded, sort_keys=True, default=str)
 
     legs, believed, pending, info = xs_drift_repair(
-        believed, desired, pending, xs_deals, now_ms, confirmed_at
+        believed, desired, pending, xs_deals, now_ms, confirmed_at, state=state
     )
     # a BLOCKED symbol must not be re-entered by the drift repair either
     legs = xs_filter_blocked_legs(legs, state)
@@ -5893,6 +5924,29 @@ def xs_selftest():
     )
     assert legs2 == [("CRVUSDT", "EXIT_ALL", 0.0)], legs2
     assert any("ORPHAN" in x for x in info2), info2
+
+    # ---- a position 3Commas closed on its own (2026-12-30) ---------
+    # The CRVUSDT case: the deal is CONFIRMED and then disappears without
+    # any exit from us -> the leg cannot be held -> it is blocked and NOT
+    # re-entered every day (that daily churn was the complaint).
+    _st_v = {"degraded": {}}
+    _conf = {"CRVUSDT": _now - 120 * 60_000}
+    legs_v, believed_v, _p_v, info_v = xs_drift_repair(
+        {"CRVUSDT": -1.0}, {"CRVUSDT": -1.0}, {}, [], _now,
+        confirmed_at=_conf, state=_st_v,
+    )
+    assert legs_v == [], legs_v
+    assert believed_v["CRVUSDT"] == 0.0, believed_v
+    assert _conf == {}, _conf
+    _ep = (_st_v.get("degraded") or {}).get("CRVUSDT") or {}
+    assert _ep.get("blocked") is True, _st_v
+    assert _ep.get("block_reason") == "closed_by_3commas", _st_v
+    # and a blocked leg is NOT re-tested on the 24h timer - that would
+    # reproduce exactly the churn the block exists to stop
+    _legs_rt, _notes_rt = xs_blocked_retest_legs(
+        _st_v, {"CRVUSDT": -1.0}, _now + 100 * 3_600_000, env={},
+    )
+    assert _legs_rt == [], _legs_rt
 
     # ---- pending retry cap (added 2026-12-20) -----------------------
     legs3, believed3, pending3, info3 = xs_pending_retry_legs(
