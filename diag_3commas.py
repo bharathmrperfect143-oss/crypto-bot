@@ -367,7 +367,14 @@ def dump_xs_signal_logs():
     if not items:
         print("(no log entries returned)")
         return True
-    for entry in items[-15:]:
+    # 2026-12-30 FIX: the API returns the log entries NEWEST FIRST, so
+    # items[-15:] printed the OLDEST 15 entries - which is why the dump
+    # kept showing the 19-20 Dec "Bot on pause" window and NEVER the
+    # recent entries (26-29 Dec were invisible). That misread the evidence
+    # in every investigation so far. Print the NEWEST 15 and state the
+    # total, so the window can never be misread again.
+    print(f"    (total entries returned: {len(items)} - showing the NEWEST 15)")
+    for entry in items[:15]:
         if not isinstance(entry, dict):
             continue
         created = entry.get("createdAt") or entry.get("updatedAt") or ""
