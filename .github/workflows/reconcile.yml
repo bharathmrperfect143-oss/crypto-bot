@@ -118,6 +118,13 @@ jobs:
           THREECOMMAS_API_SECRET: ${{ secrets.THREECOMMAS_API_SECRET }}
         run: python diag_3commas.py
 
+      - name: reconcile selftest (direction detection)
+        # 2026-12-30: the direction mapping (deal_side) is derived from
+        # real 3Commas payloads and kept as fixtures. Run it on every
+        # scheduled reconcile so a change in those semantics can never
+        # reach production unnoticed.
+        run: python reconcile_3commas.py --selftest
+
       - name: run reconciliation
         env:
           THREECOMMAS_API_KEY: ${{ secrets.THREECOMMAS_API_KEY }}

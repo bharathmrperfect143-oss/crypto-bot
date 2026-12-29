@@ -254,10 +254,43 @@ def deal_matches_strategy(deal, cfg):
     return substr in bot_name and deal_pair_norm == cfg_pair_norm
 
 
+# ---------------------------------------------------------------------------
+# Direction detection - the `type` boolean (established 2026-12-30)
+#
+# The v2 deal payload has no "side" / "direction" / "position_side" field, but
+# it DOES carry a boolean `type` that encodes the side of the position:
+#
+#     type = False  ->  LONG
+#     type = True   ->  SHORT
+#
+# This is exactly the comparison the 23 Sep 2026 revision of deal_side() said
+# it needed and could not get ("ideally by comparing a real SHORT deal's raw
+# JSON against a real LONG deal's, side by side"). That comparison now exists
+# and is NOT a guess:
+#
+#   * 4 deals confirmed LONG against the 3Commas Positions page UI (23 Sep
+#     2026) all carried type = False.
+#   * 10 live A..I deals read on 2026-12-30 (7 the bot believes SHORT, 3 it
+#     believes LONG) carry type = True / False exactly in agreement with the
+#     bot's belief, and one deal re-read the next day flips type in lock-step
+#     with the bot's belief (G:XRP: type False -> True, LONG -> SHORT on a
+#     fresh entry).
+#   * the arithmetic closes on every one of those 11 observations:
+#     currentPosition is the unrealised P&L in PERCENT of the entry notional,
+#     and equals side_sign * (lastPrice - price) / price * 100 to the cent.
+#
+# currentPosition must NEVER be used as the direction signal - the 23 Sep
+# revision already established that it tracks P&L, not direction (a losing
+# LONG is negative, a winning LONG is positive). That finding stands and is
+# kept; this block only adds the `type` field as the side source.
+# ---------------------------------------------------------------------------
+
+
 def deal_side(deal):
-    """Direction inference - REVISED 23 Sep 2026 after TWO earlier
-    versions both turned out wrong on real data, verified with actual
-    API responses each time (not assumed):
+    """Direction of a v2 deal: +1 = LONG, -1 = SHORT, 0 = UNKNOWN.
+
+    History - three earlier revisions, each verified against real API
+    responses rather than assumed:
 
     Version 1 bug: built one combined string via `a or b or c or d or e`
     and lowercased it - Python's `or` short-circuits on the first truthy
@@ -275,23 +308,18 @@ def deal_side(deal):
     direction signal produced a false "SHORT" read for both losing
     LONG positions.
 
-    CURRENT VERSION: this project's actual v2 API response shape (the
-    full JSON was inspected directly, not guessed) has NO side,
-    direction, or position_side field, and no other field that reliably
-    encodes LONG vs SHORT could be confirmed - the boolean `type` field
-    was constant (false) across all 4 known-LONG examples available,
-    with no known-SHORT example to compare against, so it cannot be
-    trusted either. Rather than guess a THIRD time, this version only
-    trusts an explicit side/direction/position_side field IF one is
-    ever present (future-proofing, in case a different deal shape does
-    include one) and otherwise honestly returns 0 (unknown) - which the
-    caller treats as a WARN, not a FAIL. This means the tool can still
-    reliably catch "3Commas has no deal at all" (the original, most
-    important failure mode - see PART 29 of the project record) but
-    does NOT claim to verify LONG vs SHORT direction on this API shape
-    until a confirmed-reliable field is found (ideally by comparing a
-    real SHORT deal's raw JSON against a real LONG deal's, side by
-    side)."""
+    Version 3 (23 Sep 2026): stopped guessing - trusted an explicit
+    side/direction/position_side field if one appeared, otherwise returned 0
+    (unknown). Honest, but it meant the reconcile could prove position
+    PRESENCE and never position SIDE, so a genuinely flipped side stayed
+    invisible (12 WARN lines every run, and no check at all).
+
+    Version 4 (2026-12-30): the missing piece is finally available - the
+    boolean `type` field, verified against 11 real observations (see the
+    block comment above). type=False -> LONG, type=True -> SHORT. The
+    explicit side fields are still checked FIRST, so a future API shape that
+    carries a real side field keeps working unchanged.
+    """
     for f in ("side", "direction", "position_side"):
         v = deal.get(f)
         if v not in (None, "", 0):
@@ -300,6 +328,11 @@ def deal_side(deal):
                 return 1
             if s in ("sold", "sell", "short", "active_short", "-1"):
                 return -1
+    t = deal.get("type")
+    if isinstance(t, bool):
+        return -1 if t else 1
+    if isinstance(t, str) and t.strip().lower() in ("true", "false"):
+        return -1 if t.strip().lower() == "true" else 1
     return 0
 
 
@@ -377,6 +410,12 @@ def reconcile_xs(state_xs, xs_deals, now_ms):
         if known and max(set(known), key=known.count) != want:
             bot_side = "LONG" if w > 0 else "SHORT"
             thc_side = "LONG" if known[0] == 1 else "SHORT"
+            # 2026-12-30: dump the raw deal (masked) - the XS path never
+            # printed the payload, so an XS direction mismatch used to be
+            # undiagnosable from the log alone.
+            for d in found:
+                log("INFO", f"  XS:{sym} raw deal JSON (for direction "
+                    f"debugging): {json.dumps(mask_secrets(d), default=str)}")
             mismatches.append(
                 (f"XS:{sym}", f"direction mismatch: bot={bot_side}, 3Commas={thc_side}"))
         else:
@@ -420,6 +459,113 @@ def mask_secrets(obj):
         return o
 
     return _walk(obj)
+
+
+# ---------------------------------------------------------------------------
+# Direction fixtures - REAL 3Commas v2 deals, read from the live API.
+#
+# (label, type, entry price, last price, currentPosition %, believed side)
+#
+# 10 live A..I deals read 2026-12-30 19:14Z (7 the bot believes SHORT,
+# 3 it believes LONG) + 1 re-read of the G:XRP entry that was replaced
+# later that same day (2026-12-29 02:14Z). These are the observations the
+# `type` mapping was derived from; they are kept here so a future change
+# cannot silently alter the direction semantics.
+# ---------------------------------------------------------------------------
+DIRECTION_FIXTURES = (
+    ("D:SOLUSDT",        True,  59.95,   59.03,   1.53, -1),
+    ("D:XRPUSDT",        True,   0.7671,  0.7474,  2.56, -1),
+    ("E:SOLUSDT",        True,  59.12,   59.03,   0.15, -1),
+    ("E:XRPUSDT",        True,   0.7673,  0.7474,  2.59, -1),
+    ("F:SOLUSDT",        True,  59.69,   59.03,   1.10, -1),
+    ("F:XRPUSDT",        True,   0.7672,  0.7474,  2.58, -1),
+    ("G:SOLUSDT",       False,  59.33,   59.03,  -0.51,  1),
+    ("G:XRPUSDT",        True,   0.7449,  0.7474, -0.34, -1),
+    ("H:XRPUSDT",       False,   0.7933,  0.7474, -5.79,  1),
+    ("I:XRPUSDT",       False,   0.8226,  0.7474, -9.15,  1),
+    ("G:XRPUSDT@29Dec", False,   0.7670,  0.7657, -0.17,  1),
+)
+
+
+def selftest():
+    """Self-test for the direction detection.
+
+    Exit 0 = pass, 1 = fail. It touches no network and writes no log
+    (trades.log is a TRACKED file - the selftest must not dirty the tree).
+    """
+    global LOG_FILE
+    saved_log = LOG_FILE
+    LOG_FILE = os.devnull
+    fails = []
+
+    def check(cond, msg):
+        if not cond:
+            fails.append(msg)
+
+    # 1) every real deal reads the side the bot believes
+    for label, typ, entry, last, curpos, want in DIRECTION_FIXTURES:
+        d = {"type": typ, "price": entry, "lastPrice": last,
+             "currentPosition": curpos}
+        got = deal_side(d)
+        check(got == want,
+              f"{label}: deal_side() returned {got}, expected {want} "
+              f"(type={typ})")
+
+    # 2) the P&L model behind the mapping closes on every fixture:
+    #    currentPosition == side_sign * (lastPrice - price) / price * 100
+    for label, typ, entry, last, curpos, want in DIRECTION_FIXTURES:
+        implied = want * (last - entry) / entry * 100.0
+        check(abs(implied - curpos) <= 0.02,
+              f"{label}: currentPosition {curpos} does not match the P&L "
+              f"model ({implied:.4f}%) - the direction mapping is not "
+              f"coherent with the numbers")
+
+    # 3) the OPPOSITE side mapping must NOT reproduce the same numbers
+    #    (currentPosition is +P&L%, established 23 Sep) - i.e. the mapping
+    #    is not a free choice.
+    for label, typ, entry, last, curpos, want in DIRECTION_FIXTURES:
+        flipped = -want * (last - entry) / entry * 100.0
+        check(abs(flipped - curpos) > 0.02,
+              f"{label}: the opposite mapping also fits - the type mapping "
+              f"is ambiguous, do not enforce it")
+
+    # 4) unknown / defensive behaviour
+    check(deal_side({}) == 0, "a deal with no fields must be UNKNOWN (0)")
+    check(deal_side({"type": None}) == 0, "type=None must be UNKNOWN (0)")
+    check(deal_side({"type": "weird"}) == 0,
+          "a non-boolean type must be UNKNOWN (0)")
+    check(deal_side({"type": "true"}) == -1,
+          "the string 'true' must read as SHORT")
+    check(deal_side({"type": "false"}) == 1,
+          "the string 'false' must read as LONG")
+
+    # 5) an explicit side field still wins over `type`
+    check(deal_side({"side": "long", "type": True}) == 1,
+          "an explicit side field must take precedence over `type`")
+    check(deal_side({"direction": "short", "type": False}) == -1,
+          "an explicit direction field must take precedence over `type`")
+
+    # 6) the XS end-to-end direction check: a SHORT belief against a LONG
+    #    deal must be reported as a mismatch; a matching side must not be.
+    now = int(time.time() * 1000)
+    st = {"dry_run": False, "targets": {"BTCUSDT": -1.0}, "last_ts_ms": now}
+    healthy, mm, _starved, skip = reconcile_xs(
+        st, [{"pair": "BTCUSDT", "type": True}], now)
+    check(skip is None and not mm and healthy == len(XS_SYMBOLS),
+          f"XS: a SHORT deal against a SHORT belief must be healthy "
+          f"(got healthy={healthy}, mismatches={mm})")
+    healthy, mm, _starved, skip = reconcile_xs(
+        st, [{"pair": "BTCUSDT", "type": False}], now)
+    check(len(mm) == 1 and "direction mismatch" in mm[0][1],
+          f"XS: a LONG deal against a SHORT belief must be a mismatch "
+          f"(got {mm})")
+
+    LOG_FILE = saved_log
+    for f in fails:
+        print(f"selftest FAIL: {f}", flush=True)
+    print(f"selftest: {len(DIRECTION_FIXTURES)} real-deal fixtures, "
+          f"{len(fails)} failure(s)", flush=True)
+    return 1 if fails else 0
 
 
 def main():
@@ -544,10 +690,17 @@ def main():
         # deal JSON whenever the direction read is going to matter for
         # this key, so the next mismatch is diagnosable from ONE run
         # instead of a back-and-forth.
+        #
+        # 2026-12-30: the direction IS now readable (the `type` boolean -
+        # see deal_side()), so this dump is no longer the primary source
+        # of truth; it stays as the evidence trail. It is now MASKED before
+        # printing: the payload carries the Signal Bot's and the profile's
+        # "code" fields and these logs are PUBLIC - the same leak class the
+        # 20 Dec masking fixed in diag_3commas.py.
         if believed_pos != 0 and actual_for_key:
             for d in actual_for_key:
                 log("INFO", f"  {key} raw deal JSON (for direction "
-                    f"debugging): {json.dumps(d, default=str)}")
+                    f"debugging): {json.dumps(mask_secrets(d), default=str)}")
 
         if believed_pos == 0 and actual_count > 0:
             side_str = {1: "LONG", -1: "SHORT"}.get(actual_pos, "?")
@@ -703,6 +856,8 @@ def main():
 
 if __name__ == "__main__":
     try:
+        if "--selftest" in sys.argv:
+            sys.exit(selftest())
         sys.exit(main())
     except Exception as e:
         log("ERROR", f"unhandled exception: {type(e).__name__}: {e}")
