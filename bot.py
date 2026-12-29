@@ -1782,12 +1782,14 @@ def ha_direction(bars, t_len, a_len):
 
 
 def rh_gate_step(raw, pos, ref, close_px, gate_pct):
-    """No direction change until price travelled gate_pct % since the last
-    change. The first change ever is allowed and seeds `ref`."""
+    """Gate entries and swing flips until price travels gate_pct % from `ref`.
+    Exits to flat (pos != 0 and raw == 0) execute immediately and update `ref`."""
     if gate_pct <= 0:
         return raw, ref
     if raw == pos:
         return pos, ref
+    if pos != 0 and raw == 0:
+        return 0, close_px
     if ref is None:
         return raw, close_px
     if abs(close_px / ref - 1.0) * 100.0 < gate_pct:
@@ -2174,6 +2176,19 @@ def rh_selftest():
             same = False
             break
     results.append(("rh_gate_step == research apply_brick transcription", same))
+
+    # --- 2b. rh_gate_step Fix A: immediate exit to flat, gated entries/flips
+    p_exit, r_exit = rh_gate_step(0, 1, 100.0, 99.6, 2.50)
+    p_reentry_blk, r_reentry_blk = rh_gate_step(1, p_exit, r_exit, 100.6, 2.50)
+    p_reentry_ok, r_reentry_ok = rh_gate_step(1, p_reentry_blk, r_reentry_blk, 102.2, 2.50)
+    p_swing_blk, r_swing_blk = rh_gate_step(-1, 1, 100.0, 99.5, 0.75)
+    fix_a_ok = (
+        (p_exit, r_exit) == (0, 99.6)
+        and (p_reentry_blk, r_reentry_blk) == (0, 99.6)
+        and (p_reentry_ok, r_reentry_ok) == (1, 102.2)
+        and (p_swing_blk, r_swing_blk) == (1, 100.0)
+    )
+    results.append(("rh_gate_step Fix A (immediate exit, gated entry/swing)", fix_a_ok))
 
     # --- 3. ha_direction == independent reference -----------------------
     bars = []
