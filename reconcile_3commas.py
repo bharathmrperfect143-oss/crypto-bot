@@ -577,7 +577,20 @@ def main():
         return 2
     with open(STATE_FILE, encoding="utf-8") as f:
         state = json.load(f)
-    log("INFO", f"loaded {len(state)} strategy/symbol pairs")
+    # state.json also carries bookkeeping keys that are NOT strategy/symbol
+    # pairs (e.g. "_sent", the webhook dedup map). Counting them made this
+    # log claim "loaded 19 pairs" for 18 real pairs and reported the dedup
+    # map as a skipped pair. Count real pairs only, and say explicitly
+    # which non-pair keys were ignored.
+    pair_keys = [k for k in state if k in BOT_CONFIG]
+    bookkeeping = sorted(k for k in state if k not in BOT_CONFIG)
+    missing = sorted(k for k in BOT_CONFIG if k not in state)
+    log("INFO", f"loaded {len(pair_keys)} strategy/symbol pairs"
+                + (f" (bookkeeping keys ignored: {', '.join(bookkeeping)})"
+                   if bookkeeping else ""))
+    if missing:
+        log("WARN", f"{len(missing)} configured pair(s) missing from "
+                    f"{STATE_FILE}: {', '.join(missing)}")
 
     try:
         actual = fetch_active_strategies()
@@ -641,13 +654,13 @@ def main():
     silent_stucks = []
     starved = []          # M3 3 Oct 2026 - strategies not being evaluated
     healthy = 0
-    skipped = 0
+    # A configured pair that is absent from state.json cannot be
+    # checked at all, so it counts as "skipped" (and is warned about
+    # above) instead of being silently ignored.
+    skipped = len(missing)
     now_ms = int(time.time() * 1000)
 
-    for key in sorted(state.keys()):
-        if key not in BOT_CONFIG:
-            skipped += 1
-            continue
+    for key in pair_keys:
         cfg = BOT_CONFIG[key]
         st = state[key]
         strategy, symbol = key.split(":")
