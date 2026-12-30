@@ -55,12 +55,13 @@
     "LINKUSDT": {
       "since_ms": 1798598293571,
       "attempts": 1,
-      "reported": false,
+      "reported": true,
       "blocked": true,
       "blocked_at_ms": 1798598293571,
       "last_attempt_ms": 1798598293571,
       "reason": "3Commas closed the position on its own (35 min after it was confirmed) - the leg cannot be held, so it is not re-entered",
-      "block_reason": "closed_by_3commas"
+      "block_reason": "closed_by_3commas",
+      "reported_at_ms": 1798601894798
     }
   },
   "code_check": {
