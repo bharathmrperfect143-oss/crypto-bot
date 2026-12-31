@@ -11,13 +11,12 @@
     "DOGEUSDT": -1.0,
     "LINKUSDT": 0.0,
     "AVAXUSDT": 0.0,
-    "CRVUSDT": -1.0,
+    "CRVUSDT": 0.0,
     "SUSHIUSDT": 0.0
   },
   "entry_prices": {
     "XRPUSDT": 0.7898,
-    "DOGEUSDT": 0.04812,
-    "CRVUSDT": 0.136
+    "DOGEUSDT": 0.04812
   },
   "sent_signals": [
     "1797642000000:BTCUSDT:ENTER_SHORT",
@@ -56,8 +55,7 @@
   "pending": {},
   "confirmed_at": {
     "BTCUSDT": 1798682612528,
-    "DOGEUSDT": 1798703607896,
-    "CRVUSDT": 1798703607896
+    "DOGEUSDT": 1798703607896
   },
   "degraded": {
     "LINKUSDT": {
@@ -70,6 +68,16 @@
       "reason": "3Commas closed the position on its own (35 min after it was confirmed) - the leg cannot be held, so it is not re-entered",
       "block_reason": "closed_by_3commas",
       "reported_at_ms": 1798601894798
+    },
+    "CRVUSDT": {
+      "since_ms": 1798705412867,
+      "attempts": 1,
+      "reported": false,
+      "blocked": true,
+      "blocked_at_ms": 1798705412867,
+      "last_attempt_ms": 1798705412867,
+      "reason": "3Commas closed the position on its own (30 min after it was confirmed) - the leg cannot be held, so it is not re-entered",
+      "block_reason": "closed_by_3commas"
     }
   },
   "code_check": {
