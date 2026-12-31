@@ -83,30 +83,32 @@
     "DOGEUSDT": {
       "since_ms": 1798682612528,
       "attempts": 1,
-      "reported": false,
+      "reported": true,
       "blocked": false,
       "blocked_at_ms": 0,
       "last_attempt_ms": 1798682612528,
       "reason": "3Commas did not open the leg after 3 checks",
-      "code_fp": "945d23074d75"
+      "code_fp": "945d23074d75",
+      "reported_at_ms": 1798686306049
     },
     "CRVUSDT": {
       "since_ms": 1798682612528,
       "attempts": 1,
-      "reported": false,
+      "reported": true,
       "blocked": false,
       "blocked_at_ms": 0,
       "last_attempt_ms": 1798682612528,
       "reason": "3Commas did not open the leg after 3 checks",
-      "code_fp": "a0f98b5fd48f"
+      "code_fp": "a0f98b5fd48f",
+      "reported_at_ms": 1798686306049
     },
     "BOT": {
       "since_ms": 1798682869730,
-      "attempts": 8,
+      "attempts": 9,
       "reported": false,
       "blocked": false,
       "blocked_at_ms": 0,
-      "last_attempt_ms": 1798686092827,
+      "last_attempt_ms": 1798686306049,
       "reason": "the 3Commas XS signal bot is PAUSED - every alert is declined, so no order can be opened"
     }
   },
