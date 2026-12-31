@@ -26353,3 +26353,27 @@
 2026-12-31 06:27:49 IST  I/XRPUSDT: holding LONG. sig +0  trades 9  waiting +0
 2026-12-31 06:27:49 IST  done
 2026-12-31 06:27:49 IST    STALENESS: OK - worst last_ms is 0.0h behind (threshold 1h, 18 strategies checked)
+2026-12-31 06:33:57 IST  ============================================================
+2026-12-31 06:33:58 IST  A/SOLUSDT: flat. brick 58.9221  channel 54.3959 .. 124.2368
+2026-12-31 06:33:59 IST  A/XRPUSDT: flat. brick 0.7460  channel 0.7264 .. 1.6590
+2026-12-31 06:33:59 IST  B/SOLUSDT: flat. fast +1  slow -1  brick 61.4944  trades 5
+2026-12-31 06:34:00 IST  B/XRPUSDT: holding SHORT. fast -1  slow -1  brick 0.7430  trades 6
+2026-12-31 06:34:00 IST  C/SOLUSDT: flat. fast +1  slow -1  brick 61.4944  trades 5
+2026-12-31 06:34:01 IST  C/XRPUSDT: holding SHORT. fast -1  slow -1  brick 0.7430  trades 4
+2026-12-31 06:34:01 IST  D/SOLUSDT: holding SHORT. dir +1  brick 61.4869  trades 24  streak 1/8
+2026-12-31 06:34:02 IST  D/XRPUSDT: holding SHORT. dir -1  brick 0.7660  trades 28  streak 23/8
+2026-12-31 06:34:03 IST  E/SOLUSDT: flat. renko +1  ha +1  trades 6
+2026-12-31 06:34:03 IST  E/XRPUSDT: flat. renko -1  ha +1  trades 9
+2026-12-31 06:34:04 IST  F/SOLUSDT: LONG entry at 61.5000 (was -1)
+2026-12-31 06:34:05 IST    SENT F/SOLUSDT ENTER-LONG  amount=1000 USDT  (http 200)
+2026-12-31 06:34:05 IST    journal: funding unavailable for SOLUSDT (HTTPError)
+2026-12-31 06:34:08 IST  F/SOLUSDT: holding LONG. renko +1  ha +0  trades 12
+2026-12-31 06:34:09 IST  F/XRPUSDT: holding SHORT. renko -1  ha +0  trades 9
+2026-12-31 06:34:09 IST  G/SOLUSDT: flat. renko -1  ha +1  trades 5
+2026-12-31 06:34:10 IST  G/XRPUSDT: flat. renko -1  ha +1  trades 8
+2026-12-31 06:34:10 IST  H/SOLUSDT: flat(pre-first-entry). dir -1  brick 59.4622  trades 0  streak 5/8
+2026-12-31 06:34:11 IST  H/XRPUSDT: holding LONG. dir -1  brick 0.7517  trades 1  streak 5/8
+2026-12-31 06:34:12 IST  I/SOLUSDT: flat. sig +1  trades 5  waiting +1
+2026-12-31 06:34:12 IST  I/XRPUSDT: holding LONG. sig +1  trades 9  waiting +0
+2026-12-31 06:34:12 IST  done
+2026-12-31 06:34:12 IST    STALENESS: OK - worst last_ms is 0.0h behind (threshold 1h, 18 strategies checked)
