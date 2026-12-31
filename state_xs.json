@@ -72,12 +72,13 @@
     "CRVUSDT": {
       "since_ms": 1798705412867,
       "attempts": 1,
-      "reported": false,
+      "reported": true,
       "blocked": true,
       "blocked_at_ms": 1798705412867,
       "last_attempt_ms": 1798705412867,
       "reason": "3Commas closed the position on its own (30 min after it was confirmed) - the leg cannot be held, so it is not re-entered",
-      "block_reason": "closed_by_3commas"
+      "block_reason": "closed_by_3commas",
+      "reported_at_ms": 1798709262858
     }
   },
   "code_check": {
