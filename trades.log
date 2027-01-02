@@ -21090,3 +21090,27 @@
 2027-01-02 11:28:07 IST  I/XRPUSDT: flat. sig +0  trades 10  waiting -1
 2027-01-02 11:28:07 IST  done
 2027-01-02 11:28:07 IST    STALENESS: OK - worst last_ms is 0.0h behind (threshold 1h, 18 strategies checked)
+2027-01-02 11:33:01 IST  ============================================================
+2027-01-02 11:33:02 IST  A/SOLUSDT: flat. brick 58.9221  channel 54.3959 .. 124.2368
+2027-01-02 11:33:03 IST  A/XRPUSDT: holding SHORT. brick 0.7264  channel 0.7264 .. 1.6590
+2027-01-02 11:33:03 IST  B/SOLUSDT: flat. fast +1  slow -1  brick 57.9476  trades 5
+2027-01-02 11:33:04 IST  B/XRPUSDT: holding SHORT. fast -1  slow -1  brick 0.7284  trades 6
+2027-01-02 11:33:04 IST  C/SOLUSDT: flat. fast +1  slow -1  brick 57.9476  trades 5
+2027-01-02 11:33:05 IST  C/XRPUSDT: holding SHORT. fast -1  slow -1  brick 0.7284  trades 4
+2027-01-02 11:33:05 IST  D/SOLUSDT: holding LONG. dir -1  brick 57.5655  trades 25  streak 5/8
+2027-01-02 11:33:06 IST  D/XRPUSDT: holding SHORT. dir -1  brick 0.7193  trades 28  streak 43/8
+2027-01-02 11:33:06 IST  E/SOLUSDT: holding SHORT. renko -1  ha -1  trades 9
+2027-01-02 11:33:07 IST  E/XRPUSDT: holding SHORT. renko -1  ha -1  trades 11
+2027-01-02 11:33:08 IST  F/SOLUSDT: holding SHORT. renko -1  ha +0  trades 15
+2027-01-02 11:33:08 IST  F/XRPUSDT: holding SHORT. renko -1  ha +0  trades 9
+2027-01-02 11:33:09 IST  G/SOLUSDT: SHORT entry at 57.4300 (was +0)
+2027-01-02 11:33:09 IST    SENT G/SOLUSDT ENTER-SHORT  amount=1000 USDT  (http 200)
+2027-01-02 11:33:10 IST    journal: funding unavailable for SOLUSDT (HTTPError)
+2027-01-02 11:33:13 IST  G/SOLUSDT: holding SHORT. renko -1  ha -1  trades 8
+2027-01-02 11:33:13 IST  G/XRPUSDT: holding SHORT. renko -1  ha -1  trades 10
+2027-01-02 11:33:14 IST  H/SOLUSDT: holding SHORT. dir -1  brick 58.4108  trades 1  streak 8/8
+2027-01-02 11:33:14 IST  H/XRPUSDT: holding LONG. dir +1  brick 0.7253  trades 1  streak 1/8
+2027-01-02 11:33:15 IST  I/SOLUSDT: flat. sig +1  trades 5  waiting +1
+2027-01-02 11:33:15 IST  I/XRPUSDT: flat. sig -1  trades 10  waiting -1
+2027-01-02 11:33:15 IST  done
+2027-01-02 11:33:15 IST    STALENESS: OK - worst last_ms is 0.0h behind (threshold 1h, 18 strategies checked)
